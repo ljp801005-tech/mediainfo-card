@@ -84,7 +84,7 @@
 
 ## 更新记录
 
-**1.12.2** BDInfo（原盘）页面不再卡：面板反解与 General 补捞对原盘毫无用处（原盘自带 Disc Label / Disc Size / MPLS），却以前每次重扫都跑一遍整页遍历 + 整页克隆，现在直接跳过；首屏扫描改成页面 load 完之后在空闲时段跑，不再跟站点自己的初始化抢主线程；卡片已经在、原文一个字没变时（20 秒内）直接跳过重扫。诊断里新增「扫描耗时」与「主线程长任务」，再遇到卡可以直接看出是哪一段。
+**1.12.3** 默认不再收起简介里的 MediaInfo / BDInfo 原文：卡片内嵌显示的同时，原文照旧留在页面上。想一屏只留卡片，点标题行的「收起原文」；再点「显示原文」还原，选择会记住。
 完整历史见 <https://github.com/ljp801005-tech/mediainfo-card/releases> 或仓库里的 `docs/CHANGELOG.md`。
 
 ## 常见问题
@@ -128,22 +128,20 @@ MIT，可自由修改与再分发。
 
 | 项 | 值 |
 | --- | --- |
-| 版本 | 1.12.2 |
+| 版本 | 1.12.3 |
 | 脚本 ID | 605024 |
 | 线上地址 | https://greasyfork.org/zh-CN/scripts/605024 |
 | 新增版本入口 | 脚本页顶部标签「**代码**」（即 `/scripts/605024/versions/new`，不在「管理」页）→ 粘贴 `dist/mediainfo-card.gf.user.js` → 填更新说明 → 发布。若已配置源码同步，代码与附加信息均由 GitHub 自动同步，无需手动操作 |
 | 提交后校验 | 从 `https://update.greasyfork.org/scripts/605024/mediainfo-card.user.js` 重新下载 → `node --check` → 与本地 `diff`（只应差自动注入的 `@updateURL` / `@downloadURL`） |
 | 效果图 | 仓库 `screenshots/` 下 `13-theme-auto-split.png`（主题判定修复前后）、`14-filelist-image-bg.png`（背景图底色）、`15-multicol-panel.png`（多栏面板重排前后）、`16-about-version-note.png`（关于面板只留一条版本说明）、`17-subtitles-merged.png`（面板缺字幕栏时合成一份后的效果） 、`18-native-panel-hidden.png`（站点自带面板收起后只剩卡片一行） 、`19-prose-kept.png`（简介与原文同块时保留原文，简介打开正常）、`20-update-dot.png`（有新版本时版本号旁的提醒红点） |
 
-## 本次（1.12.2）改动摘要
+## 本次（1.12.3）改动摘要
 
-1. 原盘（BDInfo）页面不再做无用功：面板反解（整页 `querySelectorAll` + 逐块读文本）与 General 补捞（`readText(document.body)` 整页克隆）都是为「HTML 面板没原文」准备的，原盘自带 Disc Label / Disc Size / MPLS，根本走不到那条路 —— 但以前每次重扫都跑。现在识别到 BDInfo 直接跳过这两步
-2. 首屏扫描挪到 `load` 之后 + 空闲时段（`requestIdleCallback`，2.5 秒兜底）：SSD 这类站详情页自己初始化就要几百毫秒，再叠一次同步全页扫描，体感就是「打开就卡」
-3. 锚点指纹跳过：卡片已经在、原锚点还在原地、文本长度没变、且距上次完整扫描不到 20 秒 → 直接跳过（只花一次 `textContent.length`）。站点在简介区重绘、把同一段文字贴到推荐位，都不会再触发重扫
-4. 观察器只认「落在锚点之外、且文字不在当前原文里」的新节点；补扫一律排到空闲时段
-5. 诊断新增两行：`扫描耗时: 最近一次 xx ms（候选 / 面板 / General / 解析 / 渲染）+ 累计次数、指纹跳过次数`、`主线程长任务: 次数 / 合计 / 最长（最近 3 次）`，再报卡可以直接定位是扫描、渲染还是站点自己的脚本
-6. 实测（同一仿 SSD 夹具，15k 元素 + 每 40ms 插广告节点）：注入后 9 秒内扫描 4 次（合计 82ms）→ 1 次（28ms）；BDInfo 页的面板 / General 两步从 4ms 变 0
-7. 回归：`node --check`、sites 16 站、parse 64 条、version 16 条、extension 自检全过
+1. 默认不再收起简介里的 MediaInfo / BDInfo 原文：卡片内嵌显示的同时，原文照旧留在页面上（很多人习惯对着原文看，也要能复制、搜索）。v1.9.0 起的「用卡片替换站点原文」默认值反过来
+2. 开关挪到卡片标题行第一行：`复制 原文 定位 悬浮 收起原文 主题·自动`，点一下收起原文只留卡片，再点「显示原文」还原；选择会记住（`mi_replace2`，老偏好不再影响默认）
+3. 「版本信息」里的同名按钮与油猴菜单统一改叫「收起原文」，三处状态一致
+4. 标题行按钮容器允许换行，卡片变窄时不会把 `MediaInfo` 标题挤没
+5. 回归：`node --check`、sites 16 站、parse 64 条、version 16 条、extension 自检 49 条全过；headless 实测默认原文可见（`section` 未被设 `data-mi-src`），点「收起原文」后原文收为 0×0、按钮变为「显示原文」
 
 ## 本次（1.12.0）改动摘要
 

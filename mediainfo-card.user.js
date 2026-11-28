@@ -2,7 +2,7 @@
 // @name         MediaInfo 媒体信息卡片
 // @name:en      MediaInfo Card for PT Torrent Pages
 // @namespace    workbuddy/mediainfo-card
-// @version      1.12.2
+// @version      1.12.3
 // @description  自动识别页面上的 MediaInfo 与 BDInfo（原盘）贴文（含隐藏/折叠区块），生成结构化媒体信息卡片：文件名/碟名/日期/体积/时长/帧率/参数/分辨率/视频/音频/字幕。支持悬浮拖拽、内嵌页面、复制整理文本、查看原始、多份信息切换、深浅色自适应。已适配 HDChina / HDHome / HHanClub / OurBits / PTer / KeepFRDS / U2 / TLF / TTG / CHDBits / M-Team / FileList / HTPT / BTN 等站点。
 // @description:en  Detects MediaInfo and BDInfo text on the page (including hidden or collapsed blocks) and renders it as a structured card: file name, disc title, date, size, duration, frame rate, encoding settings, resolution, video, audio and subtitles. Supports floating/inline placement, drag to move, copy as clean text, raw view, multiple entries and light/dark themes. Works on HDChina, HDHome, HHanClub, OurBits, PTer, KeepFRDS, U2, TLF, TTG, CHDBits, M-Team, FileList, HTPT, BroadcasTheNet and more.
 // @author       WorkBuddy
@@ -82,8 +82,9 @@
  * 5) 字幕轨道过多时会自动折叠：只列出中 / 英文字幕，其余收进「+ 更多（N）」；
  *    阈值和保留语言见 CONFIG.subtitleCollapseThreshold / subtitleKeepLangs。
  * 6) 站点容器太特殊时，往 CONFIG.extraSelectors 里补选择器即可。
- * 7) v1.9.0 起默认「用卡片替换站点原文」：卡片内嵌显示成功后，把页面上那块纯文本的
- *    MediaInfo / BDInfo 原文收起（display:none），一屏里同一份信息不再出现两遍。
+ * 7) v1.12.3 起默认「不收起原文」：卡片内嵌显示的同时，简介里那段 MediaInfo / BDInfo
+ *    原文照旧留在页面上（很多人习惯对照着看，也有人要复制/搜索）。想要一屏只留卡片，
+ *    点卡片右下角版本号 →「替换原文：开」；这个开关的可选项从 v1.9.0 就有了，只是默认值反过来。
  *    只收「装的基本上就是这段文字」的那一层：往上找容器时碰到 td / th / table / li
  *    这些结构格就停手，容器里有截图或视频也不再往上爬，所以简介里的图片、说明不会丢。
  *    切到悬浮、把卡片收成悬浮球、或在「版本信息」里关掉这项，原文会立刻还原。
@@ -155,7 +156,7 @@
   // 用 manifest 的 version 填同一个字段（manifest 的 version 又是构建时从 @version 抄的），三处不会走偏。
   const VERSION = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version)
     ? GM_info.script.version
-    : '1.12.2';
+    : '1.12.3';
   // 跑在 Chrome 扩展里时 gm-shim 会挂上这个对象（油猴里是 undefined），用来换掉「菜单在哪」和「更新去哪下载」
   const EXT = (typeof window !== 'undefined' && window.__MI_EXT__) || null;
   // 用户在哪点菜单：油猴是脚本菜单，扩展是工具栏图标
@@ -175,7 +176,7 @@
   // 对外只放当前版本这一条（「关于」面板、Greasy Fork 页面同源）：历史不铺开，
   // 免得面板里堆一长串；完整记录在 docs/CHANGELOG.md 与 GitHub Releases
   const RELEASE_NOTES = [
-    { v: '1.12.2', d: 'BDInfo（原盘）页面不再做无用的面板反解与 General 补捞；首屏扫描等页面 load 完、排到空闲时段再跑；卡片已在且原文没变时直接跳过重扫（20 秒内），诊断里新增扫描耗时与主线程长任务数据' }
+    { v: '1.12.3', d: '默认不再收起简介里的 MediaInfo / BDInfo 原文，卡片和原文同时显示；想一屏只留卡片，点第一行的「收起原文」——再点「显示原文」还原，选择会记住' }
   ];
   const MODE_LABEL = { auto: '智能', float: '悬浮', inline: '内嵌' };
   const THEME_LABEL = { auto: '自动', light: '亮色', dark: '暗色' };
@@ -293,9 +294,9 @@
     // 'above-intro' = 作为独立一行放到「简介」上方（NexusPHP 表格布局；无 table 时退化为区块前插入）
     // 'before-mediainfo' = 插在原 MediaInfo 元素之前（会落在简介文字里，一般不用）
     insertPosition: 'above-intro',
-    // true = 卡片内嵌显示后，把页面上那块纯文本的 MediaInfo / BDInfo 原文收起（只留卡片）；
-    // 切悬浮、收起卡片、或在「版本信息」里手动关掉都会立刻还原。false = 原文与卡片并存。
-    replaceSource: true,
+    // false（默认）= 原文与卡片并存：卡片插在「简介」上方，简介里的 MediaInfo 原文原样保留。
+    // true = 卡片内嵌后把那段纯文本原文收起（只留卡片）；切悬浮、收起卡片都会立刻还原。
+    replaceSource: false,
     gridMinCol: 300,      // 悬浮卡片自适应列宽：单列最小宽度
     inlineMinCol: 340,    // 内嵌时分栏宽度：内嵌占满整列，340 表示约 900px 宽时排 2 列
     followSiteStyle: true, // 内嵌时从「简介」行采样站点的字体、字号、正文色、次要色、分隔线色，做到融入页面
@@ -462,7 +463,7 @@
   flex: 1 1 auto !important; min-width: 0 !important;
   white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
 }
-.mi-headacts { display: flex !important; align-items: center !important; gap: 0 !important; flex: none !important; }
+.mi-headacts { display: flex !important; align-items: center !important; gap: 0 !important; flex: none !important; flex-wrap: wrap !important; justify-content: flex-end !important; }
 .mi-pager { font-size: .9em !important; color: var(--mi-sub) !important; padding: 0 3px !important; white-space: nowrap !important; }
 .mi-btn {
   all: unset !important;
@@ -2550,8 +2551,8 @@
     infos: [], index: 0, hidden: false, collapsed: false,
     showRaw: false, showAllParams: false, showAllSubtitles: false, showAbout: false,
     mode: CONFIG.mode, theme: CONFIG.theme,
-    // 是否用卡片替换站点原文（默认开；记住用户选择，'0' 表示手动关过）
-    replaceSource: CONFIG.replaceSource && store.get('mi_replace', '1') !== '0'
+    // 是否用卡片替换站点原文（默认关：原文与卡片并存；记住用户选择，'1' 表示手动开过）
+    replaceSource: CONFIG.replaceSource || store.get('mi_replace2', '0') === '1'
   };
 
   function el(tag, cls, text) {
@@ -3462,7 +3463,9 @@
 
   // 当前这一份信息该不该收起原文：内嵌 + 展开 + 选项开着，三个条件都满足才收
   function replaceWanted() {
-    if (!CONFIG.replaceSource || !state.replaceSource) return false;
+    // 只看 state：CONFIG 只是默认值，已经并进 state.replaceSource 了。
+    // （以前这里还 AND 了 CONFIG.replaceSource，默认改成 false 之后，手动开开关会失效。）
+    if (!state.replaceSource) return false;
     if (state.hidden || state.collapsed) return false;   // 卡片收起来了，原文得还回去
     if (state.mode === 'float') return false;
     const info = state.infos[state.index];
@@ -3633,8 +3636,9 @@
   // 诊断用：现在到底收没收、收的是哪一层（同样看传进来的卡片节点，不看全局 root）
   function replaceLabel(node) {
     const r = node || root;
-    if (!CONFIG.replaceSource) return '已关闭（CONFIG.replaceSource = false）';
-    if (!state.replaceSource) return '已关闭（版本信息里手动关闭）';
+    if (!state.replaceSource) {
+      return CONFIG.replaceSource ? '已关闭（版本信息里手动关闭）' : '已关闭（默认：原文与卡片并存）';
+    }
     if (state.hidden) return '未生效（卡片已收成悬浮球，原文已还原）';
     if (state.collapsed) return '未生效（卡片折叠中，原文已还原）';
     const inline = !!(r && (r.classList.contains('mi-inline') || r.closest('tr[data-mi-host]')));
@@ -4265,10 +4269,10 @@
       p.appendChild(more);
     }
     const tools = el('div', 'mi-about-tools');
-    tools.appendChild(btn(state.replaceSource ? '替换原文：开' : '替换原文：关',
+    tools.appendChild(btn(state.replaceSource ? '收起原文：开' : '收起原文：关',
       '开启后：卡片内嵌显示时，把页面原有的 MediaInfo / BDInfo 原文收起，只留卡片；关掉则原文与卡片并存', () => {
         state.replaceSource = !state.replaceSource;
-        store.set('mi_replace', state.replaceSource ? '1' : '0');
+        store.set('mi_replace2', state.replaceSource ? '1' : '0');
         render();
       }, state.replaceSource));
     tools.appendChild(btn('复制诊断信息', '字段为空时点这里：复制「抓到什么、缺什么」；复制被拦下时会弹出可手动全选的面板', copyDiagnostic));
@@ -4361,6 +4365,15 @@
         store.set('mi_mode', state.mode);
         render();
       }),
+      // 简介里的原文收不收：以前藏在「版本信息」里，用的人找不到，干脆放到第一行
+      replace: () => btn(state.replaceSource ? '显示原文' : '收起原文',
+        state.replaceSource
+          ? '当前：简介里那段 MediaInfo / BDInfo 原文已收起，只留卡片。点一下还原（原文与卡片并存）'
+          : '当前：原文与卡片并存。点一下把简介里那段原文收起，只留卡片', () => {
+          state.replaceSource = !state.replaceSource;
+          store.set('mi_replace2', state.replaceSource ? '1' : '0');
+          render();
+        }, state.replaceSource),
       theme: () => {
         const themeLabel = { auto: '自动', light: '亮色', dark: '暗色' }[state.theme] || '自动';
         return btn('主题·' + themeLabel, '循环切换 自动 / 亮色 / 暗色（内嵌时自动跟随站点配色）', () => {
@@ -4385,6 +4398,7 @@
       acts.appendChild(ACT.raw());
       if (isVisible(locateTargetEl)) acts.appendChild(ACT.locate());
       acts.appendChild(ACT.mode());
+      acts.appendChild(ACT.replace());
       acts.appendChild(ACT.theme());
       acts.appendChild(ACT.collapse());
       acts.appendChild(ACT.close());
@@ -4865,9 +4879,9 @@
     });
     GM_registerMenuCommand('重置卡片位置', () => { store.set('mi_pos', ''); render(); });
     GM_registerMenuCommand('重新扫描页面', () => scanAndRender(true));
-    GM_registerMenuCommand('切换「用卡片替换站点原文」', () => {
+    GM_registerMenuCommand('切换「收起简介里的原文」', () => {
       state.replaceSource = !state.replaceSource;
-      store.set('mi_replace', state.replaceSource ? '1' : '0');
+      store.set('mi_replace2', state.replaceSource ? '1' : '0');
       render();
     });
     GM_registerMenuCommand('复制诊断信息（字段为空时用）', () => {
