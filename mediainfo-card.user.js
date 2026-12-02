@@ -2,7 +2,7 @@
 // @name         MediaInfo 媒体信息卡片
 // @name:en      MediaInfo Card for PT Torrent Pages
 // @namespace    workbuddy/mediainfo-card
-// @version      1.12.8
+// @version      1.12.9
 // @description  自动识别页面上的 MediaInfo 与 BDInfo（原盘）贴文（含隐藏/折叠区块），生成结构化媒体信息卡片：文件名/碟名/日期/体积/时长/帧率/参数/分辨率/视频/音频/字幕。支持悬浮拖拽、内嵌页面、复制整理文本、查看原始、多份信息切换、深浅色自适应。已适配 HDChina / HDHome / HHanClub / OurBits / PTer / KeepFRDS / U2 / TLF / TTG / CHDBits / M-Team / FileList / HTPT / BTN 等站点。
 // @description:en  Detects MediaInfo and BDInfo text on the page (including hidden or collapsed blocks) and renders it as a structured card: file name, disc title, date, size, duration, frame rate, encoding settings, resolution, video, audio and subtitles. Supports floating/inline placement, drag to move, copy as clean text, raw view, multiple entries and light/dark themes. Works on HDChina, HDHome, HHanClub, OurBits, PTer, KeepFRDS, U2, TLF, TTG, CHDBits, M-Team, FileList, HTPT, BroadcasTheNet and more.
 // @author       WorkBuddy
@@ -163,7 +163,7 @@
   // 用 manifest 的 version 填同一个字段（manifest 的 version 又是构建时从 @version 抄的），三处不会走偏。
   const VERSION = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version)
     ? GM_info.script.version
-    : '1.12.8';
+    : '1.12.9';
   // 跑在 Chrome 扩展里时 gm-shim 会挂上这个对象（油猴里是 undefined），用来换掉「菜单在哪」和「更新去哪下载」
   const EXT = (typeof window !== 'undefined' && window.__MI_EXT__) || null;
   // 用户在哪点菜单：油猴是脚本菜单，扩展是工具栏图标
@@ -183,6 +183,7 @@
   // 对外只放当前版本这一条（「关于」面板、Greasy Fork 页面同源）：历史不铺开，
   // 免得面板里堆一长串；完整记录在 docs/CHANGELOG.md 与 GitHub Releases
   const RELEASE_NOTES = [
+    { v: '1.12.9', d: '原文那一段里夹着剧照 / 树形图（img / svg）时，以前整段都收不起来（诊断还写着「会按段落收」，页面上原文一行没动）；现在先试着把范围收回来，图在末尾就只收它前面那段，图夹在中间就整段收、把图挪到窄条后面，图片一张都不藏' },
     { v: '1.12.8', d: 'BDInfo 长格式（VIDEO / AUDIO / SUBTITLES 那种人眼对齐的表格）以前只收到 PLAYLIST REPORT 就停下，表格全留在外面；现在整段一起收。另外，简介行里还挂着剧照时不再把整行收掉（以前会把剧照一起藏了）' },
     { v: '1.12.7', d: '没有 DISC INFO 段头的原盘公告（直接从 Disc Label / Disc Size / Playlist 起头，hdwing 常见）现在也能自动收起原文了：认不出段头时改按「键值尾巴」找原文那一段，简介照旧留在原地' },
     { v: '1.12.6', d: '第一次打开页面就收起原文了：以前要刷新一次才收（站点把简介区重绘过，我们收的那份被换成了新节点，而「文字没变」的指纹把这当成没变化）；现在锚点被换掉会重新落位再收，首屏没赶上也只补收起、不重建卡片' },
@@ -3714,20 +3715,69 @@
     const outside = lines.slice(0, start).concat(lines.slice(end + 1))
       .map(l => l.text).join('').replace(/\s+/g, '').length;
     if (outside <= 8) return null;
+    // 范围里夹着截图 / 视频时不能一刀切下去（会把图一起藏了），但也不该整段放弃：
+    // 先试着把尾巴收回来 —— 图片多半就在原文末尾（剧照），收回来的那截照常收，图一动不动。
+    // 图夹在中间（后面还有原文）时走另一条路：整段收，收完把图片挪到窄条后面。
+    // 原来的写法是「有图就 return null」，结果一个夹着剧照的帖子整段都收不起来，
+    // 诊断却还写着「会按段落收」（hdwing 843582 就是这样）。
+    const spotAt = (i, at) => lineSpot(lines[i], at || 0);
+    const mediaIn = (a, at, b) => {
+      const f = spotAt(a, at);
+      const l = lines[b].last;
+      if (!f || !l) return true;
+      try {
+        const rr = document.createRange();
+        rr.setStart(f.node, f.off);
+        rr.setEnd(l.node, l.off);
+        const p = rr.cloneContents();
+        return !!(p.querySelector && p.querySelector('img,video,iframe,object,embed,picture,svg'));
+      } catch (e) { return true; }
+    };
+    let keepMedia = false;                          // 整段收，收完把图挪出去
+    if (mediaIn(start, startIdx, end)) {
+      let b = end;
+      while (b > start && mediaIn(start, startIdx, b)) b--;
+      const restText = lines.slice(b + 1, end + 1).some(l => String(l.text).trim());
+      if (b - start >= 4 && !restText) {
+        end = b;                                    // 图在尾巴上：只收它前面那段，图留在原地
+      } else {
+        keepMedia = true;                           // 图夹在中间：整段收，图另算
+      }
+    }
     const first = lineSpot(lines[start], startIdx);
     const last = lines[end].last;
     if (!first || !last) return null;
     if (dry) return scope;
+    // 把 seg 里「独处一块」的图片 / 视频挪到窄条后面：原文整段收起，剧照还留在页面上。
+    // 行内小图标（兄弟节点里还有字）不挪，跟着原文一起收 —— 挪出来只会散在窄条下面。
+    const liftMediaOut = box => {
+      if (!box || !box.isConnected) return;
+      const BLOCK = /^(DIV|P|LI|TR|TD|FIELDSET|PRE|SECTION|BLOCKQUOTE|FIGURE|TABLE|TBODY|CENTER)$/;
+      const pull = [];
+      Array.from(box.querySelectorAll('img,video,iframe,object,embed,picture,svg')).forEach(m => {
+        if (!box.contains(m)) return;
+        let top = m;
+        while (top.parentNode && top.parentNode !== box && !(top.parentNode.textContent || '').trim()) top = top.parentNode;
+        const p = top.parentNode;
+        if (!p) return;
+        if (p !== box && top !== m && BLOCK.test(top.tagName)) { if (!pull.includes(top)) pull.push(top); return; }
+        if (p === box) { if (!pull.includes(top)) pull.push(top); return; }
+        const sibText = Array.from(p.childNodes).filter(n => n !== top)
+          .map(n => n.textContent || '').join('').replace(/\s+/g, '');
+        if (sibText) return;                        // 旁边还有字：行内图标，别挪
+        if (!pull.includes(top)) pull.push(top);
+      });
+      // 倒序插到 seg 后面的兄弟位置（宿主是 box 的父节点，不是 box 自己）
+      const host = box.parentNode;
+      if (!host) return;
+      pull.reverse().forEach(n => { try { host.insertBefore(n, box.nextSibling); } catch (e) { /* ignore */ } });
+    };
     const seg = el('span', 'mi-src-seg');
     seg.setAttribute('data-mi-seg', '1');
     try {
       const r = document.createRange();
       r.setStart(first.node, first.off);
       r.setEnd(last.node, last.off);
-      // 切出来的范围里夹着截图 / 视频时收手：MediaInfo 后面常常紧跟着剧照，
-      // 行边界的判定一旦偏了，收起来就把图一起藏了
-      const probe = r.cloneContents();
-      if (probe.querySelector && probe.querySelector('img,video,iframe,object,embed,picture,svg')) return null;
       const frag = r.extractContents();             // 会把跨界的文本节点自动切开，说明文字留在原地
       seg.appendChild(frag);
       // extractContents 之后 range 停在切片起点，正好把 seg 插回原位
@@ -3737,6 +3787,7 @@
       else if (ref && ref.insertBefore) ref.insertBefore(seg, ref.childNodes[off] || null);
       else return null;
     } catch (e) { return null; }
+    if (keepMedia) liftMediaOut(seg);
     return seg;
   }
 

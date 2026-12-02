@@ -4,6 +4,29 @@
 
 发布地址：<https://github.com/ljp801005-tech/mediainfo-card/releases>
 
+## v1.12.9
+
+`id=843582`：诊断写着「本轮渲染会按段落收：只收 General 到结尾那段 MediaInfo」，页面上原文却一行没动。
+
+根因是**切段范围里夹着图片就整段放弃**。原文那一段里只要有一张剧照 / 树形图（`img` / `svg`），
+`probe.querySelector('img,video,…')` 一命中就 `return null` —— 而「预览」那条路（`dry`）不做这个检查，
+于是诊断说「会按段落收」，实际一次都没切。843582 正是原文中间夹着图。
+
+改动：
+
+- **不再一刀放弃**：先用 `mediaIn()` 探一遍范围，命中就试着把尾巴收回来，找到不含媒体的最大区间
+  - 图在末尾（剧照最常见的位置）：只收它前面那段，图片原地不动
+  - 图夹在中间（后面还有原文）：整段照收，收完由 `liftMediaOut()` 把「独处一块」的图片挪到窄条后面
+  - 行内小图标（旁边还有字）不挪，跟着原文一起收，免得散在窄条下面
+- 挪图时宿主取 `box.parentNode`：原先写成 `n.parentNode.insertBefore(n, box.nextSibling)`，
+  `nextSibling` 不是 `seg` 的子节点，`insertBefore` 直接抛 `NotFoundError`，被外层 `catch` 吞掉 ——
+  结果图片留在被隐藏的 `seg` 里，页面上只剩一片空白
+- 混排块（说明 / ◎ 影片信息 + 原文）照旧只收原文那段
+
+回归：`node --check`、parse 64 / sites 87 / version 16 / extension 49 / sourcebar 48 全过；
+夹具新增「原文中间夹图」「原文末尾有剧照」两种排版，都能整段收起、图片完整留在窄条下面，
+点「展开」原文与图片都回来。
+
 ## v1.12.8
 
 「收起一半」（`id=843564`：窄条写着「已收起 · 12 行 · 262 字」，下面 `VIDEO:` 起的表格照旧露着）。

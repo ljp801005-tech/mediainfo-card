@@ -69,7 +69,8 @@ check('观察器把「我们的节点丢了」当成真变化', js.indexOf('cons
 check('段头允许压在行中间（引用General）', /const headAt = t =>/.test(js) && /if \(m\.index > 40\) return -1;/.test(js));
 check('段头要跟着键值行才算数', js.indexOf('k < Math.min(lines.length, i + 5)') > 0 && js.indexOf('SEG_KV_RE.test(lines[k].text)) kv++') > 0);
 check('按字符记下节点位置，供行内定位', /cur\.chars\.push\(\{ node: node, start: k, base: idx, len: 1 \}\)/.test(js));
-check('切片里夹着截图就收手', /probe\.querySelector\('img,video,iframe,object,embed,picture,svg'\)/.test(js));
+check('切片里夹着图片时先收回范围，而不是整段放弃', /const mediaIn = \(a, at, b\) => \{/.test(js) && js.indexOf("if (b - start >= 4 && !restText)") > 0);
+check('图夹在中间时整段收，图挪到窄条后面', /const liftMediaOut = box => \{/.test(js) && js.indexOf('host.insertBefore(n, box.nextSibling)') > 0);
 check('内层块判定改成「说明占比」', /function proseShare\(t\)/.test(js) && /if \(proseShare\(t\) > 0\.25\) return;/.test(js));
 check('诊断报出行/段头行/内层块', /function segStats\(scope\)/.test(js) && /\/ 段头行 '/.test(js));
 
