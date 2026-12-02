@@ -51,7 +51,7 @@ PT 的种子详情页，MediaInfo 基本都是这样出现的：
 2. 油猴面板 → 「添加新脚本」，把 `mediainfo-card.user.js` 全文粘贴进去保存；或者直接把 `.user.js` 文件拖进浏览器扩展页；
 3. 打开任意种子详情页即可，页面没有 MediaInfo 时脚本不做任何改动。
 
-**不想装油猴？** 同一份代码也打包成了 Chrome 扩展：到 Releases 下载 `mediainfo-card-extension.zip`，解压到固定位置，`chrome://extensions/` 打开「开发者模式」→「加载已解压的扩展程序」选中那个文件夹即可。功能一模一样，只是菜单从油猴菜单换到了浏览器工具栏图标上；Edge 等 Chromium 内核浏览器同理（`edge://extensions/`）。扩展不收集任何数据，唯一的外部请求是每 24 小时读一次版本号。
+**不想装油猴？** 同一份代码也打包成了 Chrome 扩展：到 Releases 下载 `mediainfo-card-extension.zip`，解压到固定位置，`chrome://extensions/` 打开「开发者模式」→「加载已解压的扩展程序」选中那个文件夹即可。功能一模一样（包括「收起原文」后原地那条可点开的窄条），只是菜单从油猴菜单换到了浏览器工具栏图标上；Edge 等 Chromium 内核浏览器同理（`edge://extensions/`）。扩展不收集任何数据，唯一的外部请求是每 24 小时读一次版本号。
 
 > 发种 / 编辑页（`upload.php`、`edit.php`、`takeupload.php`）默认不启用，这几页的 MediaInfo 要贴进输入框提交，插入卡片反而添乱。
 
