@@ -2,7 +2,7 @@
 // @name         MediaInfo 媒体信息卡片
 // @name:en      MediaInfo Card for PT Torrent Pages
 // @namespace    workbuddy/mediainfo-card
-// @version      1.12.3
+// @version      1.12.4
 // @description  自动识别页面上的 MediaInfo 与 BDInfo（原盘）贴文（含隐藏/折叠区块），生成结构化媒体信息卡片：文件名/碟名/日期/体积/时长/帧率/参数/分辨率/视频/音频/字幕。支持悬浮拖拽、内嵌页面、复制整理文本、查看原始、多份信息切换、深浅色自适应。已适配 HDChina / HDHome / HHanClub / OurBits / PTer / KeepFRDS / U2 / TLF / TTG / CHDBits / M-Team / FileList / HTPT / BTN 等站点。
 // @description:en  Detects MediaInfo and BDInfo text on the page (including hidden or collapsed blocks) and renders it as a structured card: file name, disc title, date, size, duration, frame rate, encoding settings, resolution, video, audio and subtitles. Supports floating/inline placement, drag to move, copy as clean text, raw view, multiple entries and light/dark themes. Works on HDChina, HDHome, HHanClub, OurBits, PTer, KeepFRDS, U2, TLF, TTG, CHDBits, M-Team, FileList, HTPT, BroadcasTheNet and more.
 // @author       WorkBuddy
@@ -87,7 +87,9 @@
  *    点卡片右下角版本号 →「替换原文：开」；这个开关的可选项从 v1.9.0 就有了，只是默认值反过来。
  *    只收「装的基本上就是这段文字」的那一层：往上找容器时碰到 td / th / table / li
  *    这些结构格就停手，容器里有截图或视频也不再往上爬，所以简介里的图片、说明不会丢。
- *    切到悬浮、把卡片收成悬浮球、或在「版本信息」里关掉这项，原文会立刻还原。
+ *    收起后不会留下空白：原地留一条窄条（MediaInfo 原文　已收起 · 58 行 · 3120 字　[展开]），
+ *    点它就地把原文放回来，再点收起；窄条只看页面配色，不跟卡片主题走。
+ *    切到悬浮、把卡片收成悬浮球、或在「版本信息」里关掉这项，原文和窄条会一起消失。
  *    想保留原文并排显示：CONFIG.replaceSource = false，或点卡片版本号 →「替换原文 已关闭」。
  *
  * 适配站点（v1.8.0 起）
@@ -156,7 +158,7 @@
   // 用 manifest 的 version 填同一个字段（manifest 的 version 又是构建时从 @version 抄的），三处不会走偏。
   const VERSION = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version)
     ? GM_info.script.version
-    : '1.12.3';
+    : '1.12.4';
   // 跑在 Chrome 扩展里时 gm-shim 会挂上这个对象（油猴里是 undefined），用来换掉「菜单在哪」和「更新去哪下载」
   const EXT = (typeof window !== 'undefined' && window.__MI_EXT__) || null;
   // 用户在哪点菜单：油猴是脚本菜单，扩展是工具栏图标
@@ -176,7 +178,7 @@
   // 对外只放当前版本这一条（「关于」面板、Greasy Fork 页面同源）：历史不铺开，
   // 免得面板里堆一长串；完整记录在 docs/CHANGELOG.md 与 GitHub Releases
   const RELEASE_NOTES = [
-    { v: '1.12.3', d: '默认不再收起简介里的 MediaInfo / BDInfo 原文，卡片和原文同时显示；想一屏只留卡片，点第一行的「收起原文」——再点「显示原文」还原，选择会记住' }
+    { v: '1.12.4', d: '「收起原文」不再把位置留空：原文原地变成一条「MediaInfo 原文　已收起 · 58 行 · 3120 字　[展开]」的窄条，点它就地把原文放回来，再点收起' }
   ];
   const MODE_LABEL = { auto: '智能', float: '悬浮', inline: '内嵌' };
   const THEME_LABEL = { auto: '自动', light: '亮色', dark: '暗色' };
@@ -677,6 +679,62 @@
   font: 13px/1.4 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif !important;
   box-shadow: 0 8px 24px rgba(0, 0, 0, .28) !important;
   pointer-events: none !important;
+}
+/* 简介里被「收起原文」收掉的那一段，原地留一条窄条，而不是把位置整个抽空：
+ * 一眼能看出「这里本来是 MediaInfo，现在是收着的」，想对照着看就点开它。
+ * 颜色走局部变量，深浅色各一套，不依赖 .mi-root（它挂在站点表格里）。 */
+.mi-srcbar {
+  --sb-fg: #1e2a3a; --sb-sub: #52627c; --sb-accent: #2f6fbf;
+  --sb-bg: linear-gradient(90deg, rgba(59, 111, 168, .2), rgba(59, 111, 168, .08));
+  --sb-hover: linear-gradient(90deg, rgba(59, 111, 168, .28), rgba(59, 111, 168, .14));
+  --sb-line: rgba(59, 111, 168, .55);
+  display: flex !important; align-items: center !important; gap: 9px !important;
+  box-sizing: border-box !important;
+  width: auto !important; max-width: 100% !important;
+  margin: 4px 0 !important; padding: 5px 10px !important;
+  border: 1px solid var(--sb-line) !important; border-left: 4px solid var(--sb-accent) !important;
+  border-radius: 8px !important;
+  background: var(--sb-bg) !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .07) !important;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif !important;
+  font-size: 13px !important; line-height: 1.5 !important; font-weight: 400 !important;
+  color: var(--sb-fg) !important; text-align: left !important;
+  text-shadow: none !important; letter-spacing: normal !important; white-space: normal !important;
+  cursor: pointer !important; user-select: none !important; overflow: hidden !important;
+}
+.mi-srcbar[data-mi-dark="1"] {
+  --sb-fg: #eef2f8; --sb-sub: #a7b3c6; --sb-accent: #7fb2ea;
+  --sb-bg: linear-gradient(90deg, rgba(122, 167, 217, .26), rgba(122, 167, 217, .12));
+  --sb-hover: linear-gradient(90deg, rgba(122, 167, 217, .36), rgba(122, 167, 217, .2));
+  --sb-line: rgba(122, 167, 217, .55);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .35) !important;
+}
+.mi-srcbar:hover { background: var(--sb-hover) !important; }
+.mi-srcbar:focus-visible { outline: 2px solid var(--sb-accent) !important; outline-offset: 1px !important; }
+.mi-sb-caret {
+  flex: none !important; width: 1em !important; text-align: center !important;
+  color: var(--sb-accent) !important; font-size: 12px !important; line-height: 1 !important;
+  font-weight: 700 !important;
+}
+.mi-sb-name {
+  flex: none !important; font-weight: 700 !important; color: var(--sb-accent) !important;
+  white-space: nowrap !important; font-size: 13px !important; letter-spacing: .2px !important;
+}
+.mi-sb-meta {
+  flex: 1 1 auto !important; min-width: 0 !important; color: var(--sb-sub) !important;
+  overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important;
+}
+.mi-sb-btn {
+  flex: none !important; padding: 2px 11px !important; border-radius: 999px !important;
+  border: 1px solid var(--sb-accent) !important; background: var(--sb-accent) !important;
+  color: #fff !important; font-size: 12px !important; line-height: 1.4 !important;
+  font-weight: 600 !important; white-space: nowrap !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .18) !important;
+}
+.mi-srcbar:hover .mi-sb-btn { filter: brightness(1.08) !important; }
+.mi-srcbar-row > td {
+  padding: 0 !important; margin: 0 !important;
+  border: 0 !important; background: transparent !important;
 }
 `;
 
@@ -1649,10 +1707,10 @@
     // 一起当成原文，再解析一遍全是垃圾（页面上表现为原文里混着「复制 原文 定位」）。
     // 父级容器（tbody / table / 外层 div）同理，先剔掉卡片再取文字。
     let base = node;
-    if (node.querySelector && node.querySelector('.mi-root, [data-mi-host], .mi-fab')) {
+    if (node.querySelector && node.querySelector('.mi-root, [data-mi-host], .mi-fab, [data-mi-srcbar]')) {
       try {
         const copy = node.cloneNode(true);
-        copy.querySelectorAll('.mi-root, [data-mi-host], .mi-fab').forEach(n => n.remove());
+        copy.querySelectorAll('.mi-root, [data-mi-host], .mi-fab, [data-mi-srcbar]').forEach(n => n.remove());
         base = copy;
       } catch (e) { base = node; }
     }
@@ -2450,7 +2508,7 @@
         if (!el || !el.tagName) continue;
         // 卡片自己注入的节点（以及内嵌时那一行）连子树都不要进，否则会把卡片文字当原文
         if (el.classList && (el.classList.contains('mi-root') || el.classList.contains('mi-fab'))) continue;
-        if (el.hasAttribute && el.hasAttribute('data-mi-host')) continue;
+        if (el.hasAttribute && (el.hasAttribute('data-mi-host') || el.hasAttribute('data-mi-srcbar'))) continue;
         const raw = el.textContent || '';
         if (raw.length < 100) continue;           // 太短，不可能藏着 MediaInfo
         if (!SCAN_KEY.test(raw)) continue;        // 剪枝：这棵子树里没有媒体字段
@@ -2552,7 +2610,10 @@
     showRaw: false, showAllParams: false, showAllSubtitles: false, showAbout: false,
     mode: CONFIG.mode, theme: CONFIG.theme,
     // 是否用卡片替换站点原文（默认关：原文与卡片并存；记住用户选择，'1' 表示手动开过）
-    replaceSource: CONFIG.replaceSource || store.get('mi_replace2', '0') === '1'
+    replaceSource: CONFIG.replaceSource || store.get('mi_replace2', '0') === '1',
+    // 收起原文后，原地那条「媒体信息 已收起」窄条是不是被点开了：
+    // 跟上面那个开关是两个层级 —— 开关管「默认收不收」，这里管「这一刻看不看」。
+    srcBarOpen: false
   };
 
   function el(tag, cls, text) {
@@ -3443,12 +3504,154 @@
     return true;
   }
 
+  /* ---------------- 收起的原文，原地留一条窄条 ----------------
+   * 以前「收起原文」是直接把那段 display:none 掉：位置空了，看不出这里本来有东西，
+   * 想再对照原文还得翻到卡片第一行找按钮。现在在它原来的位置留一条窄条
+   * （媒体信息　已收起 · 58 行 · 3120 字　[展开]），点一下就地把原文放回来，
+   * 再点收起。窄条只是「洞」的标记：被藏的那一层如果本身就在另一个被藏的层里
+   * （整行 + 行里的块），只给最外层一条，免得一个位置冒出两条。
+   */
+  function srcSummary(node, kind) {
+    let text = '';
+    try { text = readText(node) || node.textContent || ''; } catch (e) { text = ''; }
+    const lines = String(text).split('\n').filter(s => s.trim()).length;
+    const chars = String(text).replace(/\s+/g, '').length;
+    const name = kind === 'panel' ? '媒体信息面板'
+      : /Disc (?:Title|Label|Size)|DISC INFO|\.MPLS|BDInfo/i.test(text) ? 'BDInfo 原盘'
+        : 'MediaInfo 原文';
+    return { name: name, lines: lines, chars: chars };
+  }
+
+  function applyEntryDisplay(h, visible) {
+    const node = h.el;
+    if (!node) return;
+    try {
+      if (visible) {
+        if (h.display) node.style.setProperty('display', h.display, h.priority || '');
+        else node.style.removeProperty('display');
+      } else {
+        node.style.setProperty('display', 'none', 'important');
+      }
+    } catch (e) { /* 节点已被站点移除 */ }
+  }
+
+  function paintSrcBar(h) {
+    const host = h.bar;
+    if (!host || !host.isConnected) return;
+    // TR 那一档外面裹了一层 tr > td，真正的窄条是里面那个 div
+    const bar = (host.classList && host.classList.contains('mi-srcbar')) ? host : host.querySelector('.mi-srcbar');
+    if (!bar) return;
+    const s = h.stats || (h.stats = srcSummary(h.el, h.kind));
+    const open = !!state.srcBarOpen;
+    bar.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const caret = bar.querySelector('.mi-sb-caret');
+    if (caret) caret.textContent = open ? '▾' : '▸';
+    const name = bar.querySelector('.mi-sb-name');
+    if (name) name.textContent = s.name;
+    const meta = bar.querySelector('.mi-sb-meta');
+    if (meta) meta.textContent = (open ? '已展开 · ' : '已收起 · ') + s.lines + ' 行 · ' + s.chars + ' 字';
+    const b = bar.querySelector('.mi-sb-btn');
+    if (b) b.textContent = open ? '收起' : '展开';
+    bar.title = open ? '把这段原文重新收起来（只影响这一段，卡片照旧）'
+      : '展开这段原文，和卡片对着看';
+  }
+
+  /* 窄条长在站点页面上，配色要跟着**页面**走，不是跟着卡片的主题走：
+   * 用户在浅色站点上把卡片点成「暗色」时，窄条若跟着变深，就是深底浅字贴在白页面上。
+   * 局部底色量不出（背景图）时，退到这段原文自己的文字色反推。 */
+  function srcBarDark(node) {
+    try {
+      const c = bgBehind(node);
+      if (c) return lumOf(c) < 0.5;
+    } catch (e) { /* ignore */ }
+    try {
+      const ink = parseColor(getComputedStyle(node).color);
+      if (ink) return lumOf(ink) > 0.55;
+    } catch (e) { /* ignore */ }
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); }
+    catch (e) { return false; }
+  }
+
+  function createSrcBar(h) {
+    const node = h.el;
+    if (!node || !node.isConnected || !node.parentNode) return;
+    const bar = el('div', 'mi-srcbar');
+    bar.setAttribute('data-mi-srcbar', '1');
+    bar.setAttribute('role', 'button');
+    bar.setAttribute('tabindex', '0');
+    if (srcBarDark(node)) bar.setAttribute('data-mi-dark', '1');
+    [el('span', 'mi-sb-caret', '▸'), el('span', 'mi-sb-name'), el('span', 'mi-sb-meta'),
+      el('span', 'mi-sb-btn')].forEach(n => bar.appendChild(n));
+    const act = e => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+      setSrcBarsOpen(!state.srcBarOpen);
+    };
+    bar.addEventListener('click', act);
+    bar.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') act(e);
+    });
+    let host = bar;
+    if (node.tagName === 'TR') {
+      // 表格里不能直接塞 div：包一层 tr > td，colspan 铺满，替换掉整行的位置
+      const tr = el('tr', 'mi-srcbar-row');
+      tr.setAttribute('data-mi-srcbar', '1');
+      const td = el('td');
+      // 列数取兄弟行里最多的那个：被收的行自己可能是 colspan 只剩一格的行
+      let cols = node.cells ? node.cells.length : 2;
+      try {
+        const sibs = node.parentNode ? node.parentNode.children : null;
+        if (sibs) for (let i = 0; i < sibs.length; i++) {
+          const r = sibs[i];
+          if (r !== node && r.cells) cols = Math.max(cols, r.cells.length);
+        }
+      } catch (e) { /* ignore */ }
+      td.colSpan = Math.max(2, Math.min(40, cols));
+      td.appendChild(bar);
+      tr.appendChild(td);
+      host = tr;
+    }
+    try { node.parentNode.insertBefore(host, node); } catch (e) { return; }
+    h.bar = host;
+    paintSrcBar(h);
+  }
+
+  function removeSrcBar(h) {
+    if (!h.bar) return;
+    try { h.bar.remove(); } catch (e) { /* ignore */ }
+    h.bar = null;
+  }
+
+  // 真正「看得见一个洞」的那几层：本身被藏了、又不是被另一个被藏的祖先顺带藏掉的。
+  // 原本就是 display:none 的（站点自己藏着的原文）不算洞，收了也看不出来。
+  function srcHoles() {
+    const live = hiddenSources.filter(h => h.el && h.el.isConnected && h.display !== 'none');
+    return live.filter(h => !live.some(o => o !== h && o.el.contains(h.el)));
+  }
+
+  function syncSrcBars() {
+    const holes = srcHoles();
+    for (const h of hiddenSources) if (h.bar && holes.indexOf(h) < 0) removeSrcBar(h);
+    for (const h of holes) {
+      if (!h.bar || !h.bar.isConnected) createSrcBar(h);
+      paintSrcBar(h);
+    }
+  }
+
+  function setSrcBarsOpen(open) {
+    state.srcBarOpen = !!open;
+    hiddenSources.forEach(h => applyEntryDisplay(h, state.srcBarOpen));
+    syncSrcBars();
+  }
+
   // 还原所有被收起的原文（返回还原过的节点，供「定位」用）
   function restoreSources() {
     if (!hiddenSources.length) return [];
     const back = [];
     for (const h of hiddenSources) {
       const node = h.el;
+      removeSrcBar(h);
       if (!node) continue;
       try {
         node.removeAttribute('data-mi-src');
@@ -3471,6 +3674,14 @@
     const info = state.infos[state.index];
     if (!info || !info.anchor) return false;
     return effectiveMode(info.anchor) === 'inline';
+  }
+
+  // 三个入口（版本信息面板 / 卡片第一行 / 油猴菜单）共用：
+  // 关掉开关时把「点开过的窄条」一起复位，免得下次再打开原文自己又冒出来。
+  function setReplaceSource(on) {
+    state.replaceSource = !!on;
+    if (!state.replaceSource) state.srcBarOpen = false;
+    store.set('mi_replace2', state.replaceSource ? '1' : '0');
   }
 
   /* ---------------- 站点自带的「媒体信息」面板 ----------------
@@ -3630,6 +3841,10 @@
       if (row && !row.contains(root) && !row.querySelector('[data-mi-root], [data-mi-host]') &&
           rowOnlyLabel(row)) hideSource(row, 'row');
     }
+    // 收完再补窄条：位置要按「最后真正藏掉的那一层」来定，否则会插在已经被藏起来的行里面。
+    // 用户上一轮点开过窄条就继续保持展开（开关管默认值，窄条管这一刻）。
+    if (state.srcBarOpen) hiddenSources.forEach(h => applyEntryDisplay(h, true));
+    syncSrcBars();
     return main;
   }
 
@@ -3650,8 +3865,11 @@
     const nRow = hiddenSources.filter(h => h.kind === 'row').length;
     if (hiddenSources.length) {
       const head = (isPanel ? '已收起整个 HTML 面板组 ' : '已收起 ') + shortSel((raw || hiddenSources[0]).el);
+      const nBar = hiddenSources.filter(h => h.bar).length;
       return head + (nPanel ? '，另收起站点自带面板 ' + nPanel + ' 处' : '') +
-        (nRow ? '，连同只剩标签的空行 ' + nRow + ' 行' : '') + '（切悬浮 / 收起卡片会还原）';
+        (nRow ? '，连同只剩标签的空行 ' + nRow + ' 行' : '') +
+        (nBar ? '；原地留了 ' + nBar + ' 条「已收起」窄条（当前' + (state.srcBarOpen ? '展开' : '收起') + '）' : '') +
+        '（切悬浮 / 收起卡片会还原）';
     }
     if (!info) return '未生效（还没有识别到信息）';
     const guess = sourceBlockOf(info.anchor, (info.raw || '').length);
@@ -4270,9 +4488,8 @@
     }
     const tools = el('div', 'mi-about-tools');
     tools.appendChild(btn(state.replaceSource ? '收起原文：开' : '收起原文：关',
-      '开启后：卡片内嵌显示时，把页面原有的 MediaInfo / BDInfo 原文收起，只留卡片；关掉则原文与卡片并存', () => {
-        state.replaceSource = !state.replaceSource;
-        store.set('mi_replace2', state.replaceSource ? '1' : '0');
+      '开启后：卡片内嵌显示时，把页面原有的 MediaInfo / BDInfo 原文收起，原地留一条「已收起」窄条（点它能随时展开）；关掉则原文与卡片并存', () => {
+        setReplaceSource(!state.replaceSource);
         render();
       }, state.replaceSource));
     tools.appendChild(btn('复制诊断信息', '字段为空时点这里：复制「抓到什么、缺什么」；复制被拦下时会弹出可手动全选的面板', copyDiagnostic));
@@ -4368,10 +4585,9 @@
       // 简介里的原文收不收：以前藏在「版本信息」里，用的人找不到，干脆放到第一行
       replace: () => btn(state.replaceSource ? '显示原文' : '收起原文',
         state.replaceSource
-          ? '当前：简介里那段 MediaInfo / BDInfo 原文已收起，只留卡片。点一下还原（原文与卡片并存）'
-          : '当前：原文与卡片并存。点一下把简介里那段原文收起，只留卡片', () => {
-          state.replaceSource = !state.replaceSource;
-          store.set('mi_replace2', state.replaceSource ? '1' : '0');
+          ? '当前：简介里那段原文已收起，原地留了一条「已收起」窄条（点它也能展开）。点这里则整体还原（原文与卡片并存）'
+          : '当前：原文与卡片并存。点一下把简介里那段原文收起，原地留一条窄条，想看时点窄条展开', () => {
+          setReplaceSource(!state.replaceSource);
           render();
         }, state.replaceSource),
       theme: () => {
@@ -4880,8 +5096,7 @@
     GM_registerMenuCommand('重置卡片位置', () => { store.set('mi_pos', ''); render(); });
     GM_registerMenuCommand('重新扫描页面', () => scanAndRender(true));
     GM_registerMenuCommand('切换「收起简介里的原文」', () => {
-      state.replaceSource = !state.replaceSource;
-      store.set('mi_replace2', state.replaceSource ? '1' : '0');
+      setReplaceSource(!state.replaceSource);
       render();
     });
     GM_registerMenuCommand('复制诊断信息（字段为空时用）', () => {

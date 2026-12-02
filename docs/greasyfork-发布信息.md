@@ -84,7 +84,7 @@
 
 ## 更新记录
 
-**1.12.3** 默认不再收起简介里的 MediaInfo / BDInfo 原文：卡片内嵌显示的同时，原文照旧留在页面上。想一屏只留卡片，点标题行的「收起原文」；再点「显示原文」还原，选择会记住。
+**1.12.4** 「收起原文」不再把位置留空：原文原地变成一条「MediaInfo 原文　已收起 · 58 行 · 3120 字　[展开]」的窄条，点它就地把原文放回来，再点收起。窄条跟页面配色走（深色站点自动换深色一套），不跟卡片主题走。
 完整历史见 <https://github.com/ljp801005-tech/mediainfo-card/releases> 或仓库里的 `docs/CHANGELOG.md`。
 
 ## 常见问题
@@ -128,26 +128,18 @@ MIT，可自由修改与再分发。
 
 | 项 | 值 |
 | --- | --- |
-| 版本 | 1.12.3 |
+| 版本 | 1.12.4 |
 | 脚本 ID | 605024 |
 | 线上地址 | https://greasyfork.org/zh-CN/scripts/605024 |
 | 新增版本入口 | 脚本页顶部标签「**代码**」（即 `/scripts/605024/versions/new`，不在「管理」页）→ 粘贴 `dist/mediainfo-card.gf.user.js` → 填更新说明 → 发布。若已配置源码同步，代码与附加信息均由 GitHub 自动同步，无需手动操作 |
 | 提交后校验 | 从 `https://update.greasyfork.org/scripts/605024/mediainfo-card.user.js` 重新下载 → `node --check` → 与本地 `diff`（只应差自动注入的 `@updateURL` / `@downloadURL`） |
-| 效果图 | 仓库 `screenshots/` 下 `13-theme-auto-split.png`（主题判定修复前后）、`14-filelist-image-bg.png`（背景图底色）、`15-multicol-panel.png`（多栏面板重排前后）、`16-about-version-note.png`（关于面板只留一条版本说明）、`17-subtitles-merged.png`（面板缺字幕栏时合成一份后的效果） 、`18-native-panel-hidden.png`（站点自带面板收起后只剩卡片一行） 、`19-prose-kept.png`（简介与原文同块时保留原文，简介打开正常）、`20-update-dot.png`（有新版本时版本号旁的提醒红点） |
+| 效果图 | 仓库 `screenshots/` 下 `13-theme-auto-split.png`（主题判定修复前后）、`14-filelist-image-bg.png`（背景图底色）、`15-multicol-panel.png`（多栏面板重排前后）、`16-about-version-note.png`（关于面板只留一条版本说明）、`17-subtitles-merged.png`（面板缺字幕栏时合成一份后的效果） 、`18-native-panel-hidden.png`（站点自带面板收起后只剩卡片一行） 、`19-prose-kept.png`（简介与原文同块时保留原文，简介打开正常）、`20-update-dot.png`（有新版本时版本号旁的提醒红点）、`22-srcbar-collapsed.png`（收起原文后原地留的窄条）、`23-srcbar-opened.png`（点开窄条后的样子） |
 
-## 本次（1.12.3）改动摘要
+## 本次（1.12.4）改动摘要
 
-1. 默认不再收起简介里的 MediaInfo / BDInfo 原文：卡片内嵌显示的同时，原文照旧留在页面上（很多人习惯对着原文看，也要能复制、搜索）。v1.9.0 起的「用卡片替换站点原文」默认值反过来
-2. 开关挪到卡片标题行第一行：`复制 原文 定位 悬浮 收起原文 主题·自动`，点一下收起原文只留卡片，再点「显示原文」还原；选择会记住（`mi_replace2`，老偏好不再影响默认）
-3. 「版本信息」里的同名按钮与油猴菜单统一改叫「收起原文」，三处状态一致
-4. 标题行按钮容器允许换行，卡片变窄时不会把 `MediaInfo` 标题挤没
-5. 回归：`node --check`、sites 16 站、parse 64 条、version 16 条、extension 自检 49 条全过；headless 实测默认原文可见（`section` 未被设 `data-mi-src`），点「收起原文」后原文收为 0×0、按钮变为「显示原文」
-
-## 本次（1.12.0）改动摘要
-
-1. 引用框里的 `General` 段头：NexusPHP 的简介格是 `<fieldset><legend>引用</legend>General…`，`textContent` 读出来第一行是「引用General」；评分只认裸 `General`，整块卡在 5 分（门槛 6）→ 页面「识别份数 0」。现在段头按「可带引用前缀」判断，与 `Video / Audio` 的识别口径一致
-2. 中文界面 MediaInfo：中文版导出的段头与字段名全中文（通用 / 视频 / 音频 / 文本 #1 / 菜单，完整名称、文件大小、总体码率、声道数…），标签用全角空格对齐、还夹全角字母（ＩＤ、／、（）），一条英文标签都匹配不上 → 得分 0。新增标签翻译层，值侧还原「1小时 3 分钟 → 1h 3min」「6 声道 → 6 channels」「10 位 → 10 bits」「是 / 否 → Yes / No」等本地化写法
-3. 诊断面板的「标签写法」能直接区分三种写法（中文界面 / 原始参数名 / 普通写法），段头带「引用」前缀时也会单独标出来
-4. 扩展与脚本版本统一：构建时清掉历史遗留的 `dist/mediainfo-card-extension/`，只保留 `dist/extension/`（manifest 版本仍从 `@version` 生成），避免「加载了旧目录、版本号对不上脚本」
-5. 回归：`node --check`、sites 16 站、parse 61 条、version 16 条、extension 自检全过
-
+1. 「收起原文」开启后，原文不再变成一片空白：原地留一条窄条 `MediaInfo 原文　已收起 · 101 行 · 2082 字　[展开]`，左侧主色竖条 + 蓝色粗体名称 + 右侧胶囊按钮，一眼看得出这里本来是 MediaInfo
+2. 点整条窄条（或按钮、回车/空格）就地把原文展开，文案变 `已展开 … [收起]`，再点收起；这个「点开」状态在切分页、重绘后保持，关掉卡片上的「收起原文」开关才复位
+3. 一个位置只留一条：整行与行内的块同时被藏时，只有最外层带窄条；站点自己 `display:none` 着的原文不留窄条
+4. 窄条配色跟页面不跟卡片：浅色站点上把卡片切成暗色，窄条仍是浅底深字；深色站点自动换 `data-mi-dark` 那套
+5. 扫描器避让：`readText()` 先剔掉窄条、剪枝 DFS 跳过 `[data-mi-srcbar]` 子树，窄条不会被当成一份 MediaInfo
+6. 回归：`node --check`、parse 64 条、sites 16 站、version 16 条、extension 49 条、sourcebar 14 条全过；headless 实测收起后原文 0×0、窄条 1148×43，点开原文恢复 438px 高，切悬浮后窄条消失、原文还原
