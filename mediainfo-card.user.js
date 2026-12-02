@@ -2,7 +2,7 @@
 // @name         MediaInfo 媒体信息卡片
 // @name:en      MediaInfo Card for PT Torrent Pages
 // @namespace    workbuddy/mediainfo-card
-// @version      1.12.4
+// @version      1.12.5
 // @description  自动识别页面上的 MediaInfo 与 BDInfo（原盘）贴文（含隐藏/折叠区块），生成结构化媒体信息卡片：文件名/碟名/日期/体积/时长/帧率/参数/分辨率/视频/音频/字幕。支持悬浮拖拽、内嵌页面、复制整理文本、查看原始、多份信息切换、深浅色自适应。已适配 HDChina / HDHome / HHanClub / OurBits / PTer / KeepFRDS / U2 / TLF / TTG / CHDBits / M-Team / FileList / HTPT / BTN 等站点。
 // @description:en  Detects MediaInfo and BDInfo text on the page (including hidden or collapsed blocks) and renders it as a structured card: file name, disc title, date, size, duration, frame rate, encoding settings, resolution, video, audio and subtitles. Supports floating/inline placement, drag to move, copy as clean text, raw view, multiple entries and light/dark themes. Works on HDChina, HDHome, HHanClub, OurBits, PTer, KeepFRDS, U2, TLF, TTG, CHDBits, M-Team, FileList, HTPT, BroadcasTheNet and more.
 // @author       WorkBuddy
@@ -89,6 +89,8 @@
  *    这些结构格就停手，容器里有截图或视频也不再往上爬，所以简介里的图片、说明不会丢。
  *    收起后不会留下空白：原地留一条窄条（MediaInfo 原文　已收起 · 58 行 · 3120 字　[展开]），
  *    点它就地把原文放回来，再点收起；窄条只看页面配色，不跟卡片主题走。
+ *    说明文字和 MediaInfo 挤在同一个引用框里时（hdwing 的「引用」就是这样），不整块收，
+ *    只把 General 到结尾那一段切出来收掉，上面的说明留在原地。
  *    切到悬浮、把卡片收成悬浮球、或在「版本信息」里关掉这项，原文和窄条会一起消失。
  *    想保留原文并排显示：CONFIG.replaceSource = false，或点卡片版本号 →「替换原文 已关闭」。
  *
@@ -158,7 +160,7 @@
   // 用 manifest 的 version 填同一个字段（manifest 的 version 又是构建时从 @version 抄的），三处不会走偏。
   const VERSION = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version)
     ? GM_info.script.version
-    : '1.12.4';
+    : '1.12.5';
   // 跑在 Chrome 扩展里时 gm-shim 会挂上这个对象（油猴里是 undefined），用来换掉「菜单在哪」和「更新去哪下载」
   const EXT = (typeof window !== 'undefined' && window.__MI_EXT__) || null;
   // 用户在哪点菜单：油猴是脚本菜单，扩展是工具栏图标
@@ -178,6 +180,7 @@
   // 对外只放当前版本这一条（「关于」面板、Greasy Fork 页面同源）：历史不铺开，
   // 免得面板里堆一长串；完整记录在 docs/CHANGELOG.md 与 GitHub Releases
   const RELEASE_NOTES = [
+    { v: '1.12.5', d: '说明文字和 MediaInfo 混在同一个引用框里（hdwing 的「引用」框就是这样）时，也能收起原文了：只收 General 到结尾那一段，上面的说明留在原地，收起来的位置照旧留一条窄条' },
     { v: '1.12.4', d: '「收起原文」不再把位置留空：原文原地变成一条「MediaInfo 原文　已收起 · 58 行 · 3120 字　[展开]」的窄条，点它就地把原文放回来，再点收起' }
   ];
   const MODE_LABEL = { auto: '智能', float: '悬浮', inline: '内嵌' };
@@ -680,6 +683,9 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, .28) !important;
   pointer-events: none !important;
 }
+/* 混排块里切出来的 MediaInfo 段落（说明文字 + MediaInfo 在同一个引用框里）：
+ * 展开时用 contents 让里面的行按原来的排版走，收起时由行内 display:none !important 盖掉 */
+.mi-src-seg { display: contents !important; }
 /* 简介里被「收起原文」收掉的那一段，原地留一条窄条，而不是把位置整个抽空：
  * 一眼能看出「这里本来是 MediaInfo，现在是收着的」，想对照着看就点开它。
  * 颜色走局部变量，深浅色各一套，不依赖 .mi-root（它挂在站点表格里）。 */
@@ -1783,7 +1789,7 @@
     if (!src) return '';
     try {
       const clone = src.cloneNode(true);
-      clone.querySelectorAll('script,style,noscript,svg,iframe,object,.mi-root,[data-mi-host]').forEach(n => n.remove());
+      clone.querySelectorAll('script,style,noscript,svg,iframe,object,.mi-root,[data-mi-host],[data-mi-srcbar]').forEach(n => n.remove());
       clone.querySelectorAll('br').forEach(b => b.replaceWith('\n'));
       const doc = clone.ownerDocument || document;
       clone.querySelectorAll('div,p,li,tr,td,th,pre,section,h1,h2,h3,h4,h5,h6,fieldset,blockquote')
@@ -2506,9 +2512,12 @@
       while (stack.length && guard++ < 8000) {
         const el = stack.pop();
         if (!el || !el.tagName) continue;
-        // 卡片自己注入的节点（以及内嵌时那一行）连子树都不要进，否则会把卡片文字当原文
+        // 卡片自己注入的节点（以及内嵌时那一行）连子树都不要进，否则会把卡片文字当原文；
+        // 按段落切出来的 [data-mi-seg] 也是 —— 它本身就是原文的一段，当成候选会让
+        // 下一次渲染的锚点跑到这个 span 上，再往上收就成了整块（连说明一起藏）
         if (el.classList && (el.classList.contains('mi-root') || el.classList.contains('mi-fab'))) continue;
-        if (el.hasAttribute && (el.hasAttribute('data-mi-host') || el.hasAttribute('data-mi-srcbar'))) continue;
+        if (el.hasAttribute && (el.hasAttribute('data-mi-host') || el.hasAttribute('data-mi-srcbar') ||
+            el.hasAttribute('data-mi-src') || el.hasAttribute('data-mi-seg'))) continue;
         const raw = el.textContent || '';
         if (raw.length < 100) continue;           // 太短，不可能藏着 MediaInfo
         if (!SCAN_KEY.test(raw)) continue;        // 剪枝：这棵子树里没有媒体字段
@@ -3406,20 +3415,34 @@
   function hasProse(text) { return SRC_PROSE_RE.test(String(text || '')); }
 
   // <br> 排版的页面里 textContent 不带换行，先克隆一份把 <br> 换成 \n 再取文字，
-  // 否则「MediaInfo 前面压着多少字」这类按行判断全都会失效
+  // 否则「MediaInfo 前面压着多少字」这类按行判断全都会失效。
+  // 每行一个 <div> 的页面（hdwing 的「引用」框就是这样）也一样：块与块之间本来就没有
+  // 换行字符，不补 \n 的话 prefaceLen 永远算成 0，混排块会被当成纯原文整块收掉。
   function textLines(node) {
     if (!node) return '';
     try {
       const c = node.cloneNode(true);
-      const brs = c.querySelectorAll ? c.querySelectorAll('br') : [];
-      for (let i = 0; i < brs.length; i++) brs[i].replaceWith('\n');
+      if (c.querySelectorAll) {
+        const blocks = c.querySelectorAll('div,p,li,tr,td,pre,blockquote,section,article,h1,h2,h3,h4,h5,h6,dd,dt,fieldset');
+        for (let i = 0; i < blocks.length; i++) {
+          const b = blocks[i];
+          try {
+            b.insertBefore(document.createTextNode('\n'), b.firstChild);
+            b.appendChild(document.createTextNode('\n'));
+          } catch (e) { /* ignore */ }
+        }
+        const brs = c.querySelectorAll('br');
+        for (let i = 0; i < brs.length; i++) brs[i].replaceWith('\n');
+      }
       return c.textContent || '';
     } catch (e) {
       return node.textContent || '';
     }
   }
 
-  // MediaInfo 正文前面还压着多大一段别的字（简介、说明）。超过 80 字就算混排。
+  // MediaInfo 正文前面还压着多大一段别的字（简介、说明）。超过 8 个字就算混排：
+  // 以前门槛是 80，短说明（「本片由 XX 压制，转载请注明」这种）会被当成纯原文，
+  // 整块收掉时把说明一起藏了 —— 宁可多切一次，也不能把说明收走。
   function prefaceLen(text) {
     const t = String(text || '');
     const i = t.search(/(?:^|\n)[\s\u3000>]*(?:\[?\s*media\s*info\s*\]?|general)\b/i);
@@ -3428,7 +3451,7 @@
   }
 
   function mixedContent(text) {
-    return hasProse(text) || prefaceLen(text) > 80;
+    return hasProse(text) || prefaceLen(text) > 8;
   }
 
   // 混排容器的补救：里面若还有「只装 MediaInfo」的子块（pre / 代码块 / 面板），
@@ -3450,8 +3473,136 @@
     return best;
   }
 
-  function sourceBlockOf(anchor, rawLen) {
+  /* ---------------- 混排块里的「段落切片」 ----------------
+   * hdwing 这类帖子把压制说明和 MediaInfo 塞进同一个容器（「引用」框：上面两句说明，
+   * 下面直接换行跟 General…），整块收会连说明一起藏掉，于是以前只能放着不收。
+   * 这里按行把 MediaInfo 那一段单独裹出来再收，说明文字留在原地。
+   */
+  const SEG_BLOCK_TAGS = /^(ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|DD|DIV|DL|DT|FIELDSET|FIGCAPTION|FIGURE|FOOTER|FORM|H[1-6]|HEADER|HR|LI|MAIN|NAV|OL|P|PRE|SECTION|TABLE|TBODY|TD|TFOOT|TH|THEAD|TR|UL)$/;
+  const SEG_HEAD_RE = /^(?:general|video|audio|text|menu|chapters?|structure|playlist|disc\s*info|bdinfo|通用|视频|音频|文本|菜单|章节)\b/i;
+  const SEG_KV_RE = /^\s*[^\s:：][^:：]{0,70}\s*[:：]/;
+  const SEG_BD_RE = /^(?:\*+|playlist\s+report|video\s*:|audio\s*:|subtitles?\s*:|files?\s*:|chapters?\s*:|mpls|m2ts|disc\s*info)/i;
+
+  // 这一行属于哪个块：向上找最近的分块级祖先（在 scope 以内），找不到就算 scope 自己
+  function segBlockOf(node, scope) {
+    let n = node.nodeType === 1 ? node : node.parentNode;
+    for (let i = 0; n && n !== scope && i < 12; i++, n = n.parentNode) {
+      if (n.nodeType === 1 && SEG_BLOCK_TAGS.test(n.tagName)) return n;
+    }
+    return scope;
+  }
+
+  // 把容器里的可见文字按「屏幕上的行」切开，每行记好首尾（节点 + 偏移），供 Range 精确切片。
+  // 三种排版都要认：每行一个 div、<br> 分行、<pre> 里靠 \n 分行。
+  function miLines(scope) {
+    const lines = [];
+    let cur = null;
+    const push = () => { if (cur) { lines.push(cur); cur = null; } };
+    const add = node => {
+      const val = node.nodeValue || '';
+      if (!val) return;
+      const block = segBlockOf(node, scope);
+      if (cur && cur.block !== block) push();
+      for (let k = 0; k < val.length; k++) {
+        const ch = val[k];
+        if (ch === '\n') { push(); continue; }
+        if (!cur) cur = { block: block, text: '', first: { node: node, off: k }, last: { node: node, off: k + 1 } };
+        cur.text += ch;
+        cur.last = { node: node, off: k + 1 };
+      }
+    };
+    let walker;
+    try {
+      walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+        acceptNode: n => {
+          if (n.nodeType === 3) return NodeFilter.FILTER_ACCEPT;
+          if (n.tagName === 'BR') return NodeFilter.FILTER_ACCEPT;
+          if (n.hasAttribute('data-mi-src') || n.hasAttribute('data-mi-srcbar') ||
+              n.hasAttribute('data-mi-seg') || n.hasAttribute('data-mi-host') ||
+              (n.classList && (n.classList.contains('mi-root') || n.classList.contains('mi-fab')))) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          return NodeFilter.FILTER_SKIP;
+        }
+      });
+    } catch (e) { return lines; }
+    let n;
+    while ((n = walker.nextNode())) {
+      if (n.nodeType === 1) push();
+      else add(n);
+    }
+    push();
+    return lines;
+  }
+
+  // 在混排容器里找出「General 到 MediaInfo 结尾」这一段，原地包成一个 span 返回（dry 时只探测）。
+  // 判定偏保守：找不到明确的段头、或段后立刻是别的内容，就返回 null，宁可继续整段保留。
+  function miTextSeg(scope, dry) {
+    if (!scope || !scope.isConnected) return null;
+    // 已经按段落切过一次：沿用那一段，不要再切（否则会从说明文字里重新找段头）
+    const had = scope.querySelector && scope.querySelector('[data-mi-seg]');
+    if (had) return dry ? scope : had;
+    let lines;
+    try { lines = miLines(scope); } catch (e) { return null; }
+    if (lines.length < 4) return null;
+    const startOf = t => {
+      const s = String(t).replace(/\u00a0/g, ' ').trim();
+      if (/^(?:\[?\s*(?:media\s*info|mediainfo)\s*\]?|general|disc\s+info|bdinfo|通用)$/i.test(s)) return true;
+      return /^(?:general|disc\s+info)\b/i.test(s);
+    };
+    let start = -1;
+    for (let i = 0; i < lines.length; i++) if (startOf(lines[i].text)) { start = i; break; }
+    if (start < 0) return null;
+    const looks = t => {
+      const s = String(t).replace(/\u00a0/g, ' ').trim();
+      if (!s) return true;                          // 空行：段内正常留白
+      if (SEG_HEAD_RE.test(s)) return true;
+      if (SEG_BD_RE.test(s)) return true;
+      if (SEG_KV_RE.test(s)) return true;
+      return false;
+    };
+    let end = start;
+    let miss = 0;
+    for (let k = start + 1; k < lines.length; k++) {
+      if (looks(lines[k].text)) { end = k; miss = 0; }
+      else if (++miss >= 2) break;                  // 连续两行不像了，就当 MediaInfo 到此为止
+    }
+    if (end - start < 3) return null;               // 太短：多半只是正文里出现了 General 这个词
+    const body = lines.slice(start, end + 1).map(l => l.text).join('\n');
+    if (body.replace(/\s+/g, '').length < 80) return null;
+    if (MI_FIELD_RE.filter(re => re.test(body)).length < 3) return null;
+    // 前后都没压着别的字：整块差不多就是这段原文，交给上层整块收，不必切
+    const outside = lines.slice(0, start).concat(lines.slice(end + 1))
+      .map(l => l.text).join('').replace(/\s+/g, '').length;
+    if (outside <= 8) return null;
+    const first = lines[start].first;
+    const last = lines[end].last;
+    if (!first || !last) return null;
+    if (dry) return scope;
+    const seg = el('span', 'mi-src-seg');
+    seg.setAttribute('data-mi-seg', '1');
+    try {
+      const r = document.createRange();
+      r.setStart(first.node, first.off);
+      r.setEnd(last.node, last.off);
+      const frag = r.extractContents();             // 会把跨界的文本节点自动切开，说明文字留在原地
+      seg.appendChild(frag);
+      // extractContents 之后 range 停在切片起点，正好把 seg 插回原位
+      const ref = r.startContainer;
+      const off = r.startOffset;
+      if (ref && ref.nodeType === 3) ref.parentNode.insertBefore(seg, ref);
+      else if (ref && ref.insertBefore) ref.insertBefore(seg, ref.childNodes[off] || null);
+      else return null;
+    } catch (e) { return null; }
+    return seg;
+  }
+
+  function sourceBlockOf(anchor, rawLen, opts) {
     if (!anchor || !anchor.isConnected) return null;
+    // 锚点落在上一次切出来的段落里时，直接沿用那一段：
+    // 往上按原逻辑收会退化成「整块（说明 + MediaInfo）」，把说明一起藏掉
+    const inSeg = anchor.closest ? anchor.closest('[data-mi-seg]') : null;
+    if (inSeg && inSeg.isConnected) return inSeg;
     const len = Number(rawLen) || (anchor.textContent || '').length;
     if (!len) return null;
     const limit = len + Math.max(240, Math.round(len * 0.25));
@@ -3464,8 +3615,16 @@
     const holdsCard = n => !!n && ((root && n.contains(root)) ||
       !!(n.querySelector && n.querySelector('[data-mi-host], [data-mi-root]')));
 
-    // ⓿ 整块里混着简介正文 → 不能整块收，只能收里面「纯 MediaInfo」的那一小块
-    if (mixedContent(textLines(anchor))) return miBlockInside(anchor, len);
+    // ⓿ 整块里混着简介正文 → 不能整块收：先找里面「纯 MediaInfo」的子块，
+    //    没有子块（说明和 MediaInfo 平铺在同一个引用框里）就按段落切出 MediaInfo 那一段。
+    //    后半句「探测」也管用：说明压在原文后面时 prefaceLen 是 0，只有按行切一遍才知道
+    const dry = !!(opts && opts.dry);
+    const whole = textLines(anchor);
+    if (mixedContent(whole) || miTextSeg(anchor, true)) {
+      const inner = miBlockInside(anchor, len);
+      if (inner) return inner;
+      return miTextSeg(anchor, dry) || null;
+    }
 
     // ① 整行都只是这段原文（NexusPHP 的「简介」行：左边标签 + 右边一段 MediaInfo）
     //    → 收整行，表格里只剩上面的「媒体信息」行，跟站点原生行一模一样
@@ -3475,6 +3634,7 @@
         (introRow.textContent || '').length <= tight) return introRow;
 
     // ② 否则只收「只装着这段文字」的最内层容器（引用框 / pre / 外层 div）
+    const baseChars = (anchor.textContent || '').replace(/[\s\u3000]+/g, '').length;
     let best = anchor;
     let n = anchor;
     for (let i = 0; n && i < 12; i++, n = n.parentElement) {
@@ -3482,6 +3642,8 @@
       if (hasMedia(n)) break;
       if (holdsCard(n)) break;
       if (hasProse(n.textContent || '')) break;   // 父级混着简介，收到这里就够
+      // 外层比原文多出一段别的字（说明 / 版权行）：收它会把这段一起藏掉，就停在里层
+      if ((n.textContent || '').replace(/[\s\u3000]+/g, '').length - baseChars > 8) break;
       if ((n.textContent || '').length > limit) break;
       if (SRC_STOP_TAGS.test(n.tagName)) break;
       best = n;
@@ -3612,7 +3774,22 @@
       tr.appendChild(td);
       host = tr;
     }
-    try { node.parentNode.insertBefore(host, node); } catch (e) { return; }
+    // 段落切片裹在 span 里时，窄条要插到外面那层块级容器的前面，
+    // 否则会被塞进 <font>/<span> 这类行内盒里，宽度跟着文字走
+    let ref = node;
+    if (node.classList && node.classList.contains('mi-src-seg')) {
+      let n = node;
+      for (let i = 0; i < 6 && n.parentNode && n.parentNode !== document.body; i++) {
+        const p = n.parentNode;
+        if (p.nodeType !== 1) { n = p; continue; }
+        let inline = false;
+        try { inline = getComputedStyle(p).display === 'inline'; } catch (e) { /* ignore */ }
+        if (!inline) break;
+        n = p;
+      }
+      if (n !== node && n.parentNode) ref = n;
+    }
+    try { (ref.parentNode || node.parentNode).insertBefore(host, ref); } catch (e) { return; }
     h.bar = host;
     paintSrcBar(h);
   }
@@ -3722,6 +3899,11 @@
       if (!n.isConnected) return;
       if (n.contains(root) || n.querySelector('[data-mi-root], [data-mi-host]')) return;
       if (n.hasAttribute('data-mi-src') || n.closest('[data-mi-src]')) return;
+      // 里面已经装着我们切出来的 MediaInfo 段（或已收起的原文）时，它不是「站点自己的面板」：
+      // 再按面板收会把外面的说明文字一起藏掉
+      if (n.querySelector('[data-mi-seg], [data-mi-src]')) return;
+      // 候选本身就包着当前锚点（说明与原文在同一个引用框里）时也不是独立面板
+      if (n === anchor || n.contains(anchor)) return;
       if (!isVisible(n)) return;
       if (n.querySelector(SRC_MEDIA_SEL)) return;
       const text = n.textContent || '';
@@ -3872,11 +4054,14 @@
         '（切悬浮 / 收起卡片会还原）';
     }
     if (!info) return '未生效（还没有识别到信息）';
-    const guess = sourceBlockOf(info.anchor, (info.raw || '').length);
+    const guess = sourceBlockOf(info.anchor, (info.raw || '').length, { dry: true });
     if (!guess) {
       return mixedContent(textLines(info.anchor))
-        ? '已保留（原文与简介正文混在同一块里，收它会连简介一起藏掉）'
+        ? '已保留（混排块里找不到完整的 MediaInfo 段边界，收它会连简介一起藏掉）'
         : '未找到可收起的原文块（可能整段与简介文字 / 截图混在一起）';
+    }
+    if (guess === info.anchor && mixedContent(textLines(info.anchor))) {
+      return '本轮渲染会按段落收：只收 General 到结尾那段 MediaInfo，说明文字留在原地';
     }
     return '本轮渲染后收起 ' + shortSel(guess) + '（原文与卡片同层时会被合并）';
   }

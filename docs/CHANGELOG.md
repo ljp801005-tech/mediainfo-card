@@ -4,6 +4,31 @@
 
 发布地址：<https://github.com/ljp801005-tech/mediainfo-card/releases>
 
+## v1.12.5
+
+「这个页面原文没有收起能解决吗」（hdwing 详情页，简介是一个「引用」框：上面两句压制说明，下面直接跟 General…）。
+
+诊断里那行是 `原文替换: 已保留（原文与简介正文混在同一块里，收它会连简介一起藏掉）` —— 脚本认出整块混着说明，但没有"只收 MediaInfo 那一段"的能力，只能放着不动。这次补上段落切片。
+
+根因不止一处：
+
+1. `textLines()` 只把 `<br>` 换成换行，每行一个 `<div>` 的页面（hdwing 引用框就是这样）文字之间根本没有换行字符 → `prefaceLen()` 永远算成 0 → 混排判定失效，整块被当成"纯原文"，收掉时会连说明一起藏；
+2. 就算判定成混排，`miBlockInside()` 也要求里面有"只装 MediaInfo 的子块"，说明和原文平铺在同一个框里时找不到，只能返回 null（= 保留原文）；
+3. `prefaceLen` 门槛是 80 字，短说明（「本片由 XX 压制，转载请注明」）压根不算混排。
+
+改动：
+
+- **`textLines()` 给块级元素补换行**（div/p/li/tr/td/pre/fieldset…），每行一个 div 的排版也能正确算"General 前面压着多少字"
+- **新增段落切片 `miTextSeg()`**：把容器里的可见文字按屏幕上的行切开（div / br / pre 三种排版都认），找到 General（或 `[MediaInfo]` / DISC INFO）那一行，按"段头 + `键 : 值` + 空行"往后吃到 MediaInfo 结束，用 `Range.extractContents()` 精确切出那一段包进 `span.mi-src-seg` 再收起；说明文字留在原地
+- **切出来的一段用 `display: contents`**：展开时 span 不生成盒子，里面的行仍是原来的排版；收起时由行内 `display:none !important` 盖掉
+- **前后都没有别的字就不切**（`outside <= 8`）：整块差不多就是这段原文时仍按原来的整块 / 整行收，不多造一层
+- 混排门槛 80 → 8 字；另外 `sourceBlockOf()` 先用切片探测一遍，说明压在原文**后面**时 `prefaceLen` 是 0，也能识别出来
+- 向上找容器的循环加一道闸：外层比原文多出一段别的字（说明 / 版权行）就停在里层，不再往上收
+- `nativeMediaPanels()` 排除"包着当前锚点"的容器 —— 否则会把整个引用框当站点自带面板收掉，说明照样没了
+- 扫描器避开切片：DFS 跳过 `[data-mi-seg]`、`readText()`/`rootText()` 剔掉窄条；锚点落在切片里时直接沿用那一段，不重新切
+
+验证：四种排版（每行一个 div / `<br>` / `<pre>` / 说明在原文之后）在 headless 里全部通过 —— 说明保留、原文收起、窄条出现；hdwing 实页结构（引用框 4075 字 82 行）收起后说明两行仍在、原文变成 51 行窄条。`node --check`、parse 64 条、sites 87 条、version 16 条、extension 49 条、sourcebar 24 条全过。
+
 ## v1.12.4
 
 「收起原文开启后，在原文显示位置保留类似这种收起的效果」「要好看，醒目」。

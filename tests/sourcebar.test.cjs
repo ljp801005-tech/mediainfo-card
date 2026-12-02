@@ -46,5 +46,17 @@ check('原本就 display:none 的不算洞', /h\.display !== 'none'/.test(js));
 // ⑥ 表格里不能直接把 div 插进 tbody
 check('行被收时包一层 tr > td', /node\.tagName === 'TR'[\s\S]{0,600}?td\.colSpan/.test(js));
 
+// ⑦ 混排块（说明 + MediaInfo 在同一个引用框里）按段落切
+check('有段落切片函数 miTextSeg', /function miTextSeg\(scope, dry\)/.test(js));
+check('切片前后有别的字才动（整块就是原文时不切）', /const outside = lines\.slice\(0, start\)\.concat\(lines\.slice\(end \+ 1\)\)[\s\S]{0,120}?if \(outside <= 8\) return null;/.test(js));
+check('已经切过就沿用，不重新切', /const had = scope\.querySelector && scope\.querySelector\('\[data-mi-seg\]'\);[\s\S]{0,80}?return dry \? scope : had;/.test(js));
+check('文本按行切开（div / br / pre 三种排版）', /function miLines\(scope\)/.test(js) && /createTreeWalker\(scope, NodeFilter\.SHOW_TEXT \| NodeFilter\.SHOW_ELEMENT/.test(js));
+check('textLines 给块级元素补换行', /querySelectorAll\('div,p,li,tr,td,pre,blockquote,section,article,h1,h2,h3,h4,h5,h6,dd,dt,fieldset'\)/.test(js));
+check('切片用 contents，展开时保持原排版', /\.mi-src-seg \{ display: contents !important; \}/.test(css));
+check('扫描 DFS 跳过切片节点', /el\.hasAttribute\('data-mi-src'\) \|\| el\.hasAttribute\('data-mi-seg'\)/.test(js));
+check('锚点落在切片里时直接沿用那一段', /anchor\.closest\('\[data-mi-seg\]'\)[\s\S]{0,60}?return inSeg;/.test(js));
+check('站点面板判定排除「包着锚点」的容器', /if \(n === anchor \|\| n\.contains\(anchor\)\) return;/.test(js));
+check('外层比原文多出别的字就不往上收', /replace\(\/\[\\s\\u3000\]\+\/g, ''\)\.length - baseChars > 8/.test(js));
+
 console.log(fail ? '\n失败 ' + fail + ' 项' : '\n全部通过（' + pass + ' 条）');
 process.exit(fail ? 1 : 0);
