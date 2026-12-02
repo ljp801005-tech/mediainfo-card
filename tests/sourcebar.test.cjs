@@ -73,5 +73,14 @@ check('切片里夹着截图就收手', /probe\.querySelector\('img,video,iframe
 check('内层块判定改成「说明占比」', /function proseShare\(t\)/.test(js) && /if \(proseShare\(t\) > 0\.25\) return;/.test(js));
 check('诊断报出行/段头行/内层块', /function segStats\(scope\)/.test(js) && /\/ 段头行 '/.test(js));
 
+// ⑨ 原盘公告没有 DISC INFO 段头时也要能收（hdwing 841851）
+check('段头认 Disc Label / Playlist 这类原盘字段', /const SEG_SIG_RE = /.test(js) && /disc\\s\*\(\?:label\|title\|size\)/.test(js));
+check('段头允许压着「引用」这类短前缀', /const sigOff = t => /.test(js) && js.indexOf("replace(/(?:引用|引自|代码)/g, '')") > 0);
+check('没有段头时按「键值尾巴」找原文段', /function autoSegSpan\(lines\)/.test(js));
+check('兜底段落要有键值占比与招牌字段两道门槛', js.indexOf('kv / body.length < 0.6') > 0 && js.indexOf('if (sig < 4) return false;') > 0);
+check('兜底段落不能把整块当原文切走', /if \(a === 0 && b === lines\.length - 1\) return false;/.test(js));
+check('BDInfo 紧凑字段也算原文（Disc Label / Playlist / Video）', /function miFieldScore\(text\)/.test(js) && js.indexOf('miFieldScore(body) < 3') > 0);
+check('诊断报出「尾部倒推」行数', js.indexOf("'（尾部倒推 '") > 0);
+
 console.log(fail ? '\n失败 ' + fail + ' 项' : '\n全部通过（' + pass + ' 条）');
 process.exit(fail ? 1 : 0);

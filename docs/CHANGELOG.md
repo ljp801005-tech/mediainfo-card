@@ -4,6 +4,24 @@
 
 发布地址：<https://github.com/ljp801005-tech/mediainfo-card/releases>
 
+## v1.12.7
+
+「原盘能不能也自动收起呢」（`id=841851`，诊断：`分行 55 / 段头行 无 / 内层块 0`）。
+
+这篇的原盘公告是「QUICK SUMMARY 式」的紧凑写法，直接从 `Disc Label:` / `Disc Size:` / `Playlist:` 起头，
+**整段没有 `DISC INFO` 这一行**。而段落切片只认 `General` / `DISC INFO` / `[MediaInfo]` 三种段头，
+一个都没命中，于是判定「找不到段边界」→ 整段保留。
+
+改动：
+
+- **多认几类段头**：`Disc Label` / `Disc Title` / `Disc Size`、`Playlist` / `PLAYLIST REPORT`、`QUICK SUMMARY`、`Total Bitrate` 都算段头（`SEG_SIG_RE`）；段头前面压着「引用」两个字也认（`sigOff()`，起点落在 `Disc Label` 上，标签留在原地）
+- **段头彻底缺席时按「键值尾巴」找原文段**：`autoSegSpan()` 把连续「像原文」的行切成若干段，挑出键值占比 ≥ 60%、至少 6 行、还认得出 4 个原盘招牌字段的那一段；优先块尾那段（说明在前、原文在后），末尾还有别的话就取最长的一段。整块都是原文时不动，照旧整块收
+- **BDInfo 紧凑字段也算原文**：`miFieldScore()` 在 `MI_FIELD_RE` 之外补上 `Disc Label/Title/Size`、`Playlist`、`Video:/Audio:/Subtitle:` —— 以前这类段落因为「只认出 2 个 MediaInfo 字段」被直接否掉（这才是卡住的真正原因）
+- 诊断补上「（尾部倒推 N 行）」，下次再切不动能看出是走哪条路失败的
+
+回归：`node --check`、parse 64 条、sites 87 条、version 16 条、extension 49 条、sourcebar 44 条全过；
+headless 夹具新增「无段头原盘」三种排版（同一个 div / 引用框里 / 段头压着「引用」），都能只收原文段、简介留在原地。
+
 ## v1.12.6
 
 「再次刷新以后才自动收起原文，第一次打开没有自动收起，排查一下问题点」。

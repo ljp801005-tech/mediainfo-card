@@ -2,7 +2,7 @@
 // @name         MediaInfo 媒体信息卡片
 // @name:en      MediaInfo Card for PT Torrent Pages
 // @namespace    workbuddy/mediainfo-card
-// @version      1.12.6
+// @version      1.12.7
 // @description  自动识别页面上的 MediaInfo 与 BDInfo（原盘）贴文（含隐藏/折叠区块），生成结构化媒体信息卡片：文件名/碟名/日期/体积/时长/帧率/参数/分辨率/视频/音频/字幕。支持悬浮拖拽、内嵌页面、复制整理文本、查看原始、多份信息切换、深浅色自适应。已适配 HDChina / HDHome / HHanClub / OurBits / PTer / KeepFRDS / U2 / TLF / TTG / CHDBits / M-Team / FileList / HTPT / BTN 等站点。
 // @description:en  Detects MediaInfo and BDInfo text on the page (including hidden or collapsed blocks) and renders it as a structured card: file name, disc title, date, size, duration, frame rate, encoding settings, resolution, video, audio and subtitles. Supports floating/inline placement, drag to move, copy as clean text, raw view, multiple entries and light/dark themes. Works on HDChina, HDHome, HHanClub, OurBits, PTer, KeepFRDS, U2, TLF, TTG, CHDBits, M-Team, FileList, HTPT, BroadcasTheNet and more.
 // @author       WorkBuddy
@@ -163,7 +163,7 @@
   // 用 manifest 的 version 填同一个字段（manifest 的 version 又是构建时从 @version 抄的），三处不会走偏。
   const VERSION = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version)
     ? GM_info.script.version
-    : '1.12.6';
+    : '1.12.7';
   // 跑在 Chrome 扩展里时 gm-shim 会挂上这个对象（油猴里是 undefined），用来换掉「菜单在哪」和「更新去哪下载」
   const EXT = (typeof window !== 'undefined' && window.__MI_EXT__) || null;
   // 用户在哪点菜单：油猴是脚本菜单，扩展是工具栏图标
@@ -183,6 +183,7 @@
   // 对外只放当前版本这一条（「关于」面板、Greasy Fork 页面同源）：历史不铺开，
   // 免得面板里堆一长串；完整记录在 docs/CHANGELOG.md 与 GitHub Releases
   const RELEASE_NOTES = [
+    { v: '1.12.7', d: '没有 DISC INFO 段头的原盘公告（直接从 Disc Label / Disc Size / Playlist 起头，hdwing 常见）现在也能自动收起原文了：认不出段头时改按「键值尾巴」找原文那一段，简介照旧留在原地' },
     { v: '1.12.6', d: '第一次打开页面就收起原文了：以前要刷新一次才收（站点把简介区重绘过，我们收的那份被换成了新节点，而「文字没变」的指纹把这当成没变化）；现在锚点被换掉会重新落位再收，首屏没赶上也只补收起、不重建卡片' },
     { v: '1.12.5', d: '说明文字和 MediaInfo 混在同一个引用框里（hdwing 的「引用」框就是这样）时，也能收起原文了：只收 General 到结尾那一段，上面的说明留在原地，收起来的位置照旧留一条窄条' },
     { v: '1.12.4', d: '「收起原文」不再把位置留空：原文原地变成一条「MediaInfo 原文　已收起 · 58 行 · 3120 字　[展开]」的窄条，点它就地把原文放回来，再点收起' }
@@ -3487,7 +3488,7 @@
       if (!t || t.length > limit) return;
       // 段头在行首（允许「引用」这类短前缀），后面跟着至少 3 个字段
       if (!/(?:^|\n)[\s\u3000>|]*(?:(?:引用|引自|代码)[\s\u3000]*)?(?:\[?\s*media\s*info\s*\]?|general|disc\s*info|bdinfo|通用)\b/i.test(t)) return;
-      if (MI_FIELD_RE.filter(re => re.test(t)).length < 3) return;
+      if (miFieldScore(t) < 3) return;
       if (proseShare(t) > 0.25) return;   // 说明占太多：这块是混排容器，交给段落切片
       if (!best || best.contains(n)) best = n;   // 取最内层
     });
@@ -3503,6 +3504,10 @@
   const SEG_HEAD_RE = /^(?:general|video|audio|text|menu|chapters?|structure|playlist|disc\s*info|bdinfo|通用|视频|音频|文本|菜单|章节)\b/i;
   const SEG_KV_RE = /^\s*[^\s:：][^:：]{0,70}\s*[:：]/;
   const SEG_BD_RE = /^(?:\*+|playlist\s+report|video\s*:|audio\s*:|subtitles?\s*:|files?\s*:|chapters?\s*:|mpls|m2ts|disc\s*info)/i;
+  // 原盘公告里常有一批「没有 DISC INFO 段头」的写法：直接从 Disc Label / Disc Size / Playlist
+  // 起头（BDInfo 的 QUICK SUMMARY 复制出来就是这样）。这些字段只出现在原文里，见到就算段头，
+  // 否则只认 DISC INFO 就永远切不动（hdwing 841851 就是这个情况）。
+  const SEG_SIG_RE = /(?:disc\s*(?:label|title|size)|playlist(?:\s+report)?|quick\s+summary|total\s+bit\s*rate)\b/i;
 
   // 这一行属于哪个块：向上找最近的分块级祖先（在 scope 以内），找不到就算 scope 自己
   function segBlockOf(node, scope) {
@@ -3562,6 +3567,49 @@
     return lines;
   }
 
+  // 段头彻底缺席时的兜底：不再找「段头」，直接找「原文那一段」。
+  // 混排块里说明 / 影片信息在前、原文在后，原文每行几乎都是「键 : 值」，
+  // 所以把连续「像原文」的行切成若干段，挑出「键值占比高、还认得出原盘招牌字段」的那一段。
+  // 优先块尾那一段（最常见），末尾还有别的话时退而取最长的一段。
+  // 只认键值为主的段落，免得把一段「说明：…」的空话当成原文切走。
+  function autoSegSpan(lines) {
+    if (!lines || lines.length < 10) return null;
+    const norm = t => String(t).replace(/\u00a0/g, ' ').replace(/^[\s\u3000>|]+/, '').trim();
+    const miLike = s => !s || SEG_HEAD_RE.test(s) || SEG_BD_RE.test(s) || SEG_KV_RE.test(s);
+    const runs = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (!miLike(norm(lines[i].text))) continue;
+      let j = i;
+      while (j + 1 < lines.length && miLike(norm(lines[j + 1].text))) j++;
+      runs.push([i, j]);
+      i = j;
+    }
+    const ok = (a, b) => {
+      if (a === 0 && b === lines.length - 1) return false;   // 整块都是原文：交给上层整块收，不用切
+      const body = lines.slice(a, b + 1).map(l => norm(l.text)).filter(Boolean);
+      if (body.length < 6) return false;
+      const kv = body.filter(s => SEG_KV_RE.test(s)).length;
+      if (kv < 6 || kv / body.length < 0.6) return false;
+      // 还得认出原盘的招牌字段：只靠「有冒号」的话，一段「字幕：… / 压制：…」也能凑成一段
+      const sig = body.filter(s => /\b(?:disc\s*(?:label|title|size)|playlist|\.mpls|quick\s+summary|total\s+bit\s*rate|format|bit\s*rate|duration|length|size|video|audio|subtitles?|texts?|menus?|files?|protection|bd-java|complete\s+name|file\s*name|writing\s+(?:application|library)|encoding\s+(?:settings|date))\b/i.test(s)).length;
+      if (sig < 4) return false;
+      const bodyText = body.join('\n');
+      if (bodyText.replace(/\s+/g, '').length < 80) return false;
+      if (miFieldScore(bodyText) < 3) return false;
+      return true;
+    };
+    const last = runs[runs.length - 1];
+    if (last && last[1] === lines.length - 1 && last[0] > 0 && ok(last[0], last[1])) {
+      return { start: last[0], end: last[1] };
+    }
+    let best = null;
+    for (const r of runs) {
+      if (!ok(r[0], r[1])) continue;
+      if (!best || (r[1] - r[0]) > (best[1] - best[0])) best = r;
+    }
+    return best ? { start: best[0], end: best[1] } : null;
+  }
+
   // 在混排容器里找出「General 到 MediaInfo 结尾」这一段，原地包成一个 span 返回（dry 时只探测）。
   // 判定偏保守：找不到明确的段头、或段后立刻是别的内容，就返回 null，宁可继续整段保留。
   function miTextSeg(scope, dry) {
@@ -3588,11 +3636,25 @@
       if (m.index > 40) return -1;          // 前面压着一大段话，多半是正文提到了这个词
       return m.index;
     };
+    // 「引用 Disc Label: …」这种：段头前面压着一两个字的标签，起点要精确落到 Disc Label 上，
+    // 否则收起时会把「引用」两个字一起带走
+    const sigOff = t => {
+      const s = String(t).replace(/\u00a0/g, ' ');
+      const lead = s.length - s.replace(/^[\s\u3000>|]+/, '').length;
+      const m = SEG_SIG_RE.exec(s);
+      if (!m || m.index < lead || m.index > lead + 12) return -1;
+      if (m.index === lead) return lead;
+      const pre = s.slice(lead, m.index).replace(/[\s\u3000>|:：\-·]+/g, '').replace(/(?:引用|引自|代码)/g, '');
+      return pre.length <= 2 ? m.index : -1;   // 前缀只剩「引用」这类标签才肯往里挪
+    };
     let start = -1;
     let startIdx = 0;
+    let end = -1;                     // 兜底路径会直接给出段尾，正常路径留 -1 再由下面往后扫
     for (let i = 0; i < lines.length; i++) {
       if (startOf(lines[i].text)) { start = i; startIdx = 0; break; }
-      const idx = headAt(lines[i].text);
+      const raw = String(lines[i].text).replace(/\u00a0/g, ' ');
+      const so = sigOff(raw);                            // Disc Label / Disc Size / Playlist 起头
+      const idx = so >= 0 ? so : headAt(raw);
       if (idx < 0) continue;
       // 光有一行「General」不算数：后面得紧跟着「键 : 值」，否则可能只是正文提到这个词
       let kv = 0;
@@ -3600,7 +3662,16 @@
       if (kv < 2) continue;
       start = i; startIdx = idx; break;
     }
-    if (start < 0) return null;
+    if (start < 0) {
+      // 段头整段缺席（连 Disc Label 都不在首行）时的兜底：从块尾倒推。
+      // 混排块里「说明 / 影片信息」在前、原文在后，原文那一段的行几乎全是「键 : 值」，
+      // 所以「一直连到块尾、且以键 : 值为主」的那条尾巴就是 MediaInfo 段。
+      const sp = autoSegSpan(lines);
+      if (!sp) return null;
+      start = sp.start;
+      startIdx = Math.max(0, sigOff(lines[start].text));
+      end = sp.end;
+    }
     // 一行里的字符可能来自多个文本节点，取第 idx 个字符真正落在哪个节点上
     const lineSpot = (line, i) => {
       const segs = line.chars || [];
@@ -3618,16 +3689,18 @@
       if (SEG_KV_RE.test(s)) return true;
       return false;
     };
-    let end = start;
     let miss = 0;
-    for (let k = start + 1; k < lines.length; k++) {
-      if (looks(lines[k].text)) { end = k; miss = 0; }
-      else if (++miss >= 2) break;                  // 连续两行不像了，就当 MediaInfo 到此为止
+    if (end < 0) {
+      end = start;
+      for (let k = start + 1; k < lines.length; k++) {
+        if (looks(lines[k].text)) { end = k; miss = 0; }
+        else if (++miss >= 2) break;                // 连续两行不像了，就当 MediaInfo 到此为止
+      }
     }
     if (end - start < 3) return null;               // 太短：多半只是正文里出现了 General 这个词
     const body = lines.slice(start, end + 1).map(l => l.text).join('\n');
     if (body.replace(/\s+/g, '').length < 80) return null;
-    if (MI_FIELD_RE.filter(re => re.test(body)).length < 3) return null;
+    if (miFieldScore(body) < 3) return null;
     // 前后都没压着别的字：整块差不多就是这段原文，交给上层整块收，不必切
     const outside = lines.slice(0, start).concat(lines.slice(end + 1))
       .map(l => l.text).join('').replace(/\s+/g, '').length;
@@ -3984,6 +4057,17 @@
     /(?:frame ?rate|帧\s*率)\s*[:：]/i
   ];
 
+  // BDInfo 紧凑格式（Disc Label / Playlist / Length / Video: …）几乎一个都不在 MI_FIELD_RE 里，
+  // 只按 MediaInfo 那套键数判断，会把整段原盘信息当成「不是原文」直接否掉（hdwing 841851）。
+  function miFieldScore(text) {
+    const t = String(text || '');
+    let n = MI_FIELD_RE.filter(re => re.test(t)).length;
+    n += (t.match(/disc\s*(?:label|title|size)\s*[:：]/gi) || []).length;
+    n += (t.match(/playlist\s*[:：]/gi) || []).length;
+    n += (t.match(/(?:^|\n)\s*(?:video|audio|subtitles?|texts?|menus?|files?)\s*[:：]/gi) || []).length;
+    return n;
+  }
+
   function nativeMediaPanels(anchor, info) {
     if (!anchor || !anchor.isConnected) return [];
     const base = normFileName(info.fileName).replace(/\.[a-z0-9]{2,5}$/i, '');
@@ -4147,7 +4231,9 @@
     }
     let blocks = 0;
     try { blocks = miBlockInside(scope, (scope.textContent || '').length) ? 1 : 0; } catch (e) { blocks = 0; }
-    return { lines: lines.length, head: head, blocks: blocks };
+    let seg = null;
+    try { seg = autoSegSpan(lines); } catch (e) { seg = null; }
+    return { lines: lines.length, head: head, blocks: blocks, tail: seg ? seg.start : -1 };
   }
 
   // 诊断用：现在到底收没收、收的是哪一层（同样看传进来的卡片节点，不看全局 root）
@@ -4182,6 +4268,7 @@
         const s = segStats(info.anchor);
         return '已保留（混排块里找不到完整的 MediaInfo 段边界：分行 ' + s.lines +
           ' / 段头行 ' + (s.head < 0 ? '无' : (s.head + 1)) +
+          (s.tail > 0 ? '（尾部倒推 ' + (s.lines - s.tail) + ' 行）' : '') +
           ' / 内层块 ' + s.blocks + '，收它会连简介一起藏掉）';
       }
       return '未找到可收起的原文块（可能整段与简介文字 / 截图混在一起）';
