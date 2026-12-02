@@ -84,6 +84,8 @@
 
 ## 更新记录
 
+**1.12.6** 第一次打开页面就收起原文，不用再刷新一遍：站点重绘简介区后，锚点被换掉会重新落位再收；首屏没赶上只补收起、不重建卡片。段头压在行中间（`引用General`）也认了。
+
 **1.12.5** 说明文字和 MediaInfo 混在同一个引用框里（hdwing 的「引用」框）时也能收起：只收 General 到结尾那一段，说明留在原地，位置照旧留一条窄条。
 
 **1.12.4** 「收起原文」不再把位置留空：原文原地变成一条「MediaInfo 原文　已收起 · 58 行 · 3120 字　[展开]」的窄条，点它就地把原文放回来，再点收起。窄条跟页面配色走（深色站点自动换深色一套），不跟卡片主题走。
@@ -130,19 +132,19 @@ MIT，可自由修改与再分发。
 
 | 项 | 值 |
 | --- | --- |
-| 版本 | 1.12.5 |
+| 版本 | 1.12.6 |
 | 脚本 ID | 605024 |
 | 线上地址 | https://greasyfork.org/zh-CN/scripts/605024 |
 | 新增版本入口 | 脚本页顶部标签「**代码**」（即 `/scripts/605024/versions/new`，不在「管理」页）→ 粘贴 `dist/mediainfo-card.gf.user.js` → 填更新说明 → 发布。若已配置源码同步，代码与附加信息均由 GitHub 自动同步，无需手动操作 |
 | 提交后校验 | 从 `https://update.greasyfork.org/scripts/605024/mediainfo-card.user.js` 重新下载 → `node --check` → 与本地 `diff`（只应差自动注入的 `@updateURL` / `@downloadURL`） |
 | 效果图 | 仓库 `screenshots/` 下 `13-theme-auto-split.png`（主题判定修复前后）、`14-filelist-image-bg.png`（背景图底色）、`15-multicol-panel.png`（多栏面板重排前后）、`16-about-version-note.png`（关于面板只留一条版本说明）、`17-subtitles-merged.png`（面板缺字幕栏时合成一份后的效果） 、`18-native-panel-hidden.png`（站点自带面板收起后只剩卡片一行） 、`19-prose-kept.png`（历史：1.12.5 之前简介与原文同块时只能整块保留；现在改为只收原文那段，见 24）、`20-update-dot.png`（有新版本时版本号旁的提醒红点）、`22-srcbar-collapsed.png`（收起原文后原地留的窄条）、`23-srcbar-opened.png`（点开窄条后的样子）、`24-srcbar-seg-collapsed.png`（说明与原文同框时只收原文那段）、`25-srcbar-seg-opened.png`（把切出来的那段展开） |
 
-## 本次（1.12.5）改动摘要
+## 本次（1.12.6）改动摘要
 
-1. 混排块终于能收了：hdwing 那种「引用」框（上面两句说明、下面直接跟 General…）以前只能整块保留，现在只收 General 到结尾那一段，说明文字留在原地
-2. 切出来的那一段包成 `span.mi-src-seg`，展开时用 `display: contents`（不生成盒子，里面的行保持原排版），收起时由行内 `display:none !important` 盖掉；位置照旧留一条窄条，点开/收起与原来一致
-3. 三种排版都认：每行一个 `<div>`、`<br>` 分行、`<pre>` 里靠 `\n` 分行；把容器文字按「屏幕上的行」切开后用 `Range.extractContents()` 精确提取，跨界文本节点自动切分
-4. 前后都没别的字就不切（`outside <= 8`）：整块差不多就是这段原文时，仍按原来的整块 / 整行收，不多造一层
-5. 根因一并修掉：`textLines()` 以前只认 `<br>`，每行一个 div 的页面里「General 前面压着多少字」永远算成 0，混排判定失效；现在给块级元素补换行，混排门槛也从 80 字降到 8 字，短说明不会再被整块收走
-6. 防误伤：向上找容器时外层多出一段别的字就停手；站点面板判定排除「包着当前锚点」的容器；扫描 DFS 跳过 `[data-mi-seg]`，锚点落在切片里时直接沿用那一段
-7. 回归：`node --check`、parse 64 条、sites 16 站、version 16 条、extension 49 条、sourcebar 24 条全过；headless 四种排版变体（div / br / pre / 说明在后）全过 —— 说明保留、原文收起、窄条出现
+1. 修「第一次打开不收起、刷新一次才收」：首屏收起本来已经生效，但站点随后把简介区整块重绘（图片套懒加载壳 / 灯箱 / 展开），内容一样、节点全新；签名只看解析结果，于是 `sig === lastSig` 直接返回不重绘 —— 收起的还是那份已被换掉的旧原文
+2. 锚点被换掉就不再走「指纹跳过」：`staleAnchor` 时即使签名一样也重绘一次，重新落位、重新收
+3. 首屏没收成就短暂重试：`collapsePending()` 为真时按 180 / 600 / 1600 / 3500ms 重试 4 次，已内嵌的只补 `applySourceReplace()`（不重建卡片、不闪），卡片还没落进简介行的才整轮重绘；限开局 20 秒内
+4. 观察器把「我们的节点丢了」当成真变化，补扫间隔从 1.5s 收紧到 300ms，原文只露一下就收回；`render()` 里的收起步骤包了 try/catch，出错也不会留下半成品卡片
+5. 混排块再放宽：段头允许压在行中间（`引用 General`、`引用General` 都认，起点精确到那个词，前缀留在原地），`miBlockInside()` 多认 `fieldset` / `code`、说明行占比 ≤ 25% 即可
+6. 切片里夹着截图就收手（`Range.cloneContents()` 先探 `img/video/iframe/picture/svg`），宁可留着原文也不藏剧照；诊断里补上 `分行 N / 段头行 N / 内层块 N`
+7. 回归：`node --check`、parse 64 条、sites 87 条、version 16 条、extension 49 条、sourcebar 37 条全过；headless 复现夹具（站点在 load 后 1.2 秒按原始 HTML 重绘简介区）修复前永不恢复、修复后 ~300ms 内收回；7 种混排排版全部收起成功、说明文字都保留

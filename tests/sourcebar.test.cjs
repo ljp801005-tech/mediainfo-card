@@ -33,7 +33,7 @@ check('深色一套变量单独定义', /\.mi-srcbar\[data-mi-dark="1"\]/.test(c
 // ③ 还原路径
 check('restoreSources 逐个摘掉窄条', /for \(const h of hiddenSources\) \{[\s\S]{0,200}?removeSrcBar\(h\);/.test(js));
 check('restoreSources 之后 hiddenSources 清空', /hiddenSources = \[\];\n    return back;/.test(js));
-check('applySourceReplace 末尾同步窄条', /syncSrcBars\(\);\n    return main;/.test(js));
+check('applySourceReplace 末尾同步窄条', /syncSrcBars\(\);\n    if \(hiddenSources\.some/.test(js));
 
 // ④ 开关复位
 check('关掉开关时复位「已点开」状态', /if \(!state\.replaceSource\) state\.srcBarOpen = false;/.test(js));
@@ -57,6 +57,21 @@ check('扫描 DFS 跳过切片节点', /el\.hasAttribute\('data-mi-src'\) \|\| e
 check('锚点落在切片里时直接沿用那一段', /anchor\.closest\('\[data-mi-seg\]'\)[\s\S]{0,60}?return inSeg;/.test(js));
 check('站点面板判定排除「包着锚点」的容器', /if \(n === anchor \|\| n\.contains\(anchor\)\) return;/.test(js));
 check('外层比原文多出别的字就不往上收', /replace\(\/\[\\s\\u3000\]\+\/g, ''\)\.length - baseChars > 8/.test(js));
+
+// ⑧ 首屏「该收却没收起」的自愈 + 段头行内前缀
+check('有待办判定 collapsePending', /function collapsePending\(\)/.test(js));
+check('识别我们插入的节点被站点重绘冲掉', /function ourNodesLost\(\)/.test(js));
+check('首屏重试有次数上限', /const COLLAPSE_GAPS = \[180, 600, 1600, 3500\]/.test(js));
+check('重试只补收起、不重建卡片', /if \(inline\) \{ try \{ applySourceReplace\(\); \}/.test(js));
+check('重试只在开局 20 秒内做', /Date\.now\(\) - START_AT < 20000/.test(js));
+check('锚点被换掉时不做指纹跳过', /const staleAnchor = state\.infos\.some\(i => i\.anchor && !i\.anchor\.isConnected\);/.test(js));
+check('观察器把「我们的节点丢了」当成真变化', js.indexOf('const lost = state.infos.length > 0 && ourNodesLost();') > 0 && js.indexOf('const gap = lost ? 300') > 0);
+check('段头允许压在行中间（引用General）', /const headAt = t =>/.test(js) && /if \(m\.index > 40\) return -1;/.test(js));
+check('段头要跟着键值行才算数', js.indexOf('k < Math.min(lines.length, i + 5)') > 0 && js.indexOf('SEG_KV_RE.test(lines[k].text)) kv++') > 0);
+check('按字符记下节点位置，供行内定位', /cur\.chars\.push\(\{ node: node, start: k, base: idx, len: 1 \}\)/.test(js));
+check('切片里夹着截图就收手', /probe\.querySelector\('img,video,iframe,object,embed,picture,svg'\)/.test(js));
+check('内层块判定改成「说明占比」', /function proseShare\(t\)/.test(js) && /if \(proseShare\(t\) > 0\.25\) return;/.test(js));
+check('诊断报出行/段头行/内层块', /function segStats\(scope\)/.test(js) && /\/ 段头行 '/.test(js));
 
 console.log(fail ? '\n失败 ' + fail + ' 项' : '\n全部通过（' + pass + ' 条）');
 process.exit(fail ? 1 : 0);

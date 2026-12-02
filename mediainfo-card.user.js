@@ -2,7 +2,7 @@
 // @name         MediaInfo 媒体信息卡片
 // @name:en      MediaInfo Card for PT Torrent Pages
 // @namespace    workbuddy/mediainfo-card
-// @version      1.12.5
+// @version      1.12.6
 // @description  自动识别页面上的 MediaInfo 与 BDInfo（原盘）贴文（含隐藏/折叠区块），生成结构化媒体信息卡片：文件名/碟名/日期/体积/时长/帧率/参数/分辨率/视频/音频/字幕。支持悬浮拖拽、内嵌页面、复制整理文本、查看原始、多份信息切换、深浅色自适应。已适配 HDChina / HDHome / HHanClub / OurBits / PTer / KeepFRDS / U2 / TLF / TTG / CHDBits / M-Team / FileList / HTPT / BTN 等站点。
 // @description:en  Detects MediaInfo and BDInfo text on the page (including hidden or collapsed blocks) and renders it as a structured card: file name, disc title, date, size, duration, frame rate, encoding settings, resolution, video, audio and subtitles. Supports floating/inline placement, drag to move, copy as clean text, raw view, multiple entries and light/dark themes. Works on HDChina, HDHome, HHanClub, OurBits, PTer, KeepFRDS, U2, TLF, TTG, CHDBits, M-Team, FileList, HTPT, BroadcasTheNet and more.
 // @author       WorkBuddy
@@ -90,7 +90,10 @@
  *    收起后不会留下空白：原地留一条窄条（MediaInfo 原文　已收起 · 58 行 · 3120 字　[展开]），
  *    点它就地把原文放回来，再点收起；窄条只看页面配色，不跟卡片主题走。
  *    说明文字和 MediaInfo 挤在同一个引用框里时（hdwing 的「引用」就是这样），不整块收，
- *    只把 General 到结尾那一段切出来收掉，上面的说明留在原地。
+ *    只把 General 到结尾那一段切出来收掉，上面的说明留在原地；段头前面压着「引用」这类
+ *    短前缀、甚至跟它粘在一起（引用General）也认。
+ *    首屏那一下没赶上也别急：站点把简介区重绘、原文还没写完时，会自动重试几次
+ *    （只补收起，不重建卡片），所以不需要刷新一遍才收起。
  *    切到悬浮、把卡片收成悬浮球、或在「版本信息」里关掉这项，原文和窄条会一起消失。
  *    想保留原文并排显示：CONFIG.replaceSource = false，或点卡片版本号 →「替换原文 已关闭」。
  *
@@ -160,7 +163,7 @@
   // 用 manifest 的 version 填同一个字段（manifest 的 version 又是构建时从 @version 抄的），三处不会走偏。
   const VERSION = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version)
     ? GM_info.script.version
-    : '1.12.5';
+    : '1.12.6';
   // 跑在 Chrome 扩展里时 gm-shim 会挂上这个对象（油猴里是 undefined），用来换掉「菜单在哪」和「更新去哪下载」
   const EXT = (typeof window !== 'undefined' && window.__MI_EXT__) || null;
   // 用户在哪点菜单：油猴是脚本菜单，扩展是工具栏图标
@@ -180,6 +183,7 @@
   // 对外只放当前版本这一条（「关于」面板、Greasy Fork 页面同源）：历史不铺开，
   // 免得面板里堆一长串；完整记录在 docs/CHANGELOG.md 与 GitHub Releases
   const RELEASE_NOTES = [
+    { v: '1.12.6', d: '第一次打开页面就收起原文了：以前要刷新一次才收（站点把简介区重绘过，我们收的那份被换成了新节点，而「文字没变」的指纹把这当成没变化）；现在锚点被换掉会重新落位再收，首屏没赶上也只补收起、不重建卡片' },
     { v: '1.12.5', d: '说明文字和 MediaInfo 混在同一个引用框里（hdwing 的「引用」框就是这样）时，也能收起原文了：只收 General 到结尾那一段，上面的说明留在原地，收起来的位置照旧留一条窄条' },
     { v: '1.12.4', d: '「收起原文」不再把位置留空：原文原地变成一条「MediaInfo 原文　已收起 · 58 行 · 3120 字　[展开]」的窄条，点它就地把原文放回来，再点收起' }
   ];
@@ -2598,6 +2602,9 @@
   // 锚点一个字都没变，就没必要把整页重扫一遍。
   let anchorSig = null;
   let lastFullAt = 0;
+  // 首屏收起的重试只在上线后这一小段时间里做：之后还没收起来，就是这块内容真的收不了
+  // （与简介混排、整段夹截图），再重试只是白花时间。
+  const START_AT = Date.now();
   // 主线程长任务观测：给「卡」一个可度量的口径。
   // 只留最近 20 条，开销可忽略；诊断里会带上次数 / 合计 / 最长。
   const jank = { n: 0, total: 0, max: 0, list: [] };
@@ -3454,20 +3461,34 @@
     return hasProse(text) || prefaceLen(text) > 8;
   }
 
-  // 混排容器的补救：里面若还有「只装 MediaInfo」的子块（pre / 代码块 / 面板），
+  // 混排容器的补救：里面若还有「只装 MediaInfo」的子块（pre / 代码块 / 引用框 / 面板），
   // 就只收那个子块；捞不到就保留原文 —— 宁可一屏两份，也不能把简介藏没了
+  // 说明文字在这些行里占多大比例：MediaInfo 几乎每行都是「键 : 值」，
+  // 说明 / 影片信息那种长句没有冒号。占比低，才敢把这块当「纯原文」收
+  function proseShare(t) {
+    const ls = String(t).split('\n').map(s => s.replace(/^[\s\u3000>|]+/, '').trim()).filter(Boolean);
+    if (!ls.length) return 1;
+    let prose = 0;
+    for (const s of ls) {
+      if (SEG_HEAD_RE.test(s) || SEG_KV_RE.test(s) || SEG_BD_RE.test(s)) continue;
+      if (s.length >= 12) prose++;
+    }
+    return prose / ls.length;
+  }
+
   function miBlockInside(scope, rawLen) {
     const len = Number(rawLen) || (scope.textContent || '').length;
     const limit = Math.round(len * 1.2) + 120;
     let best = null;
-    scope.querySelectorAll('div,pre,section,table,blockquote,font').forEach(n => {
+    scope.querySelectorAll('div,pre,section,fieldset,table,blockquote,font,code').forEach(n => {
       if (n.contains(root) || n.querySelector('[data-mi-root], [data-mi-host]')) return;
       if (n.querySelector(SRC_MEDIA_SEL)) return;
       const t = n.textContent || '';
       if (!t || t.length > limit) return;
-      if (hasProse(t)) return;
-      if (!/(?:^|\n)\s*General\b/i.test(t)) return;
+      // 段头在行首（允许「引用」这类短前缀），后面跟着至少 3 个字段
+      if (!/(?:^|\n)[\s\u3000>|]*(?:(?:引用|引自|代码)[\s\u3000]*)?(?:\[?\s*media\s*info\s*\]?|general|disc\s*info|bdinfo|通用)\b/i.test(t)) return;
       if (MI_FIELD_RE.filter(re => re.test(t)).length < 3) return;
+      if (proseShare(t) > 0.25) return;   // 说明占太多：这块是混排容器，交给段落切片
       if (!best || best.contains(n)) best = n;   // 取最内层
     });
     return best;
@@ -3506,7 +3527,13 @@
       for (let k = 0; k < val.length; k++) {
         const ch = val[k];
         if (ch === '\n') { push(); continue; }
-        if (!cur) cur = { block: block, text: '', first: { node: node, off: k }, last: { node: node, off: k + 1 } };
+        if (!cur) cur = { block: block, text: '', chars: [], first: { node: node, off: k }, last: null };
+        // 记住「这一行的第几个字来自哪个节点的第几个字」：段头压在行中间时，
+        // 切片要从那个 token 开始，而不是整行开头（前缀文字得留在原地）
+        const idx = cur.text.length;
+        const tail = cur.chars[cur.chars.length - 1];
+        if (tail && tail.node === node && tail.start + tail.len === k) tail.len++;
+        else cur.chars.push({ node: node, start: k, base: idx, len: 1 });
         cur.text += ch;
         cur.last = { node: node, off: k + 1 };
       }
@@ -3550,11 +3577,41 @@
       if (/^(?:\[?\s*(?:media\s*info|mediainfo)\s*\]?|general|disc\s+info|bdinfo|通用)$/i.test(s)) return true;
       return /^(?:general|disc\s+info)\b/i.test(s);
     };
+    // 段头不一定死死压在这一行的第一个字符：站点常把「引用」的 legend、或一句短说明
+    // 跟 General 算成同一行（hdwing 那几篇就是这样，甚至直接「引用General」不留空格）。
+    // 这里允许同行里带一点前缀，起点精确定位到「General」这个 token 上，前缀文字留在原地；
+    // 是不是真段头，由后面「紧跟键 : 值」来把关。
+    const headAt = t => {
+      const s = String(t).replace(/\u00a0/g, ' ');
+      const m = /(?:\[?\s*(?:media\s*info|mediainfo)\s*\]?|general|disc\s*info|bdinfo|通用)\b/i.exec(s);
+      if (!m) return -1;
+      if (m.index > 40) return -1;          // 前面压着一大段话，多半是正文提到了这个词
+      return m.index;
+    };
     let start = -1;
-    for (let i = 0; i < lines.length; i++) if (startOf(lines[i].text)) { start = i; break; }
+    let startIdx = 0;
+    for (let i = 0; i < lines.length; i++) {
+      if (startOf(lines[i].text)) { start = i; startIdx = 0; break; }
+      const idx = headAt(lines[i].text);
+      if (idx < 0) continue;
+      // 光有一行「General」不算数：后面得紧跟着「键 : 值」，否则可能只是正文提到这个词
+      let kv = 0;
+      for (let k = i + 1; k < Math.min(lines.length, i + 5); k++) if (SEG_KV_RE.test(lines[k].text)) kv++;
+      if (kv < 2) continue;
+      start = i; startIdx = idx; break;
+    }
     if (start < 0) return null;
+    // 一行里的字符可能来自多个文本节点，取第 idx 个字符真正落在哪个节点上
+    const lineSpot = (line, i) => {
+      const segs = line.chars || [];
+      for (let k = 0; k < segs.length; k++) {
+        const s = segs[k];
+        if (i >= s.base && i < s.base + s.len) return { node: s.node, off: s.start + (i - s.base) };
+      }
+      return line.first;
+    };
     const looks = t => {
-      const s = String(t).replace(/\u00a0/g, ' ').trim();
+      const s = String(t).replace(/\u00a0/g, ' ').replace(/^[\s\u3000>|]+/, '').trim();
       if (!s) return true;                          // 空行：段内正常留白
       if (SEG_HEAD_RE.test(s)) return true;
       if (SEG_BD_RE.test(s)) return true;
@@ -3575,7 +3632,7 @@
     const outside = lines.slice(0, start).concat(lines.slice(end + 1))
       .map(l => l.text).join('').replace(/\s+/g, '').length;
     if (outside <= 8) return null;
-    const first = lines[start].first;
+    const first = lineSpot(lines[start], startIdx);
     const last = lines[end].last;
     if (!first || !last) return null;
     if (dry) return scope;
@@ -3585,6 +3642,10 @@
       const r = document.createRange();
       r.setStart(first.node, first.off);
       r.setEnd(last.node, last.off);
+      // 切出来的范围里夹着截图 / 视频时收手：MediaInfo 后面常常紧跟着剧照，
+      // 行边界的判定一旦偏了，收起来就把图一起藏了
+      const probe = r.cloneContents();
+      if (probe.querySelector && probe.querySelector('img,video,iframe,object,embed,picture,svg')) return null;
       const frag = r.extractContents();             // 会把跨界的文本节点自动切开，说明文字留在原地
       seg.appendChild(frag);
       // extractContents 之后 range 停在切片起点，正好把 seg 插回原位
@@ -3859,6 +3920,50 @@
     state.replaceSource = !!on;
     if (!state.replaceSource) state.srcBarOpen = false;
     store.set('mi_replace2', state.replaceSource ? '1' : '0');
+    collapseRetry.n = 0;
+  }
+
+  /* ---------------- 首屏「该收却没收起」的自愈 ----------------
+   * 第一次打开页面时，收起这一步可能落空：原文还没写完、站点在我们收完之后
+   * 又把简介区整块重绘（新节点，我们藏的那一份被换掉了）、卡片先落在悬浮位。
+   * 而「锚点文本没变 → 指纹跳过」会把这些都当成「没变化」，于是一整轮下来
+   * 卡片在、原文也在 —— 刷新一次（内容已在、节奏变了）反而正常了。
+   * 这里把「该收却没收起」当成一个待办：短暂重试几次，只补收起（不重绘卡片，不闪）。
+   */
+  function collapsePending() {
+    if (!state.replaceSource) return false;
+    if (state.hidden || state.collapsed) return false;
+    if (state.mode === 'float') return false;            // 用户手动选了悬浮，本来就不该收
+    if (!state.infos.length) return false;
+    if (hiddenSources.some(h => h.el && h.el.isConnected)) return false;   // 已经收着了
+    return true;
+  }
+
+  // 我们插进页面里的东西被站点整块重绘冲掉了（原文换成新节点 → 窄条没了，卡片被移除）
+  function ourNodesLost() {
+    if (root && !root.isConnected) return true;
+    return hiddenSources.some(h => h.el && !h.el.isConnected);
+  }
+
+  const COLLAPSE_GAPS = [180, 600, 1600, 3500];
+  const collapseRetry = { n: 0, timer: 0 };
+
+  function scheduleCollapseRetry() {
+    if (collapseRetry.timer) return;                      // 已经排着一次了，别叠
+    if (collapseRetry.n >= COLLAPSE_GAPS.length) return;
+    if (!collapsePending()) { collapseRetry.n = 0; return; }
+    const wait = COLLAPSE_GAPS[collapseRetry.n++];
+    collapseRetry.timer = setTimeout(() => {
+      collapseRetry.timer = 0;
+      if (!collapsePending()) { collapseRetry.n = 0; return; }
+      const info = state.infos[state.index];
+      const inline = !!(info && info.anchor && effectiveMode(info.anchor) === 'inline');
+      // 已经内嵌落位、只是原文没收成：只补这一步，不重建卡片（重建会闪一下）
+      if (inline) { try { applySourceReplace(); } catch (e) { /* ignore */ } refreshAbout(); }
+      // 卡片此刻还没落进简介行（布局没稳）：整轮重来，让落位重新算一次
+      else render();
+      scheduleCollapseRetry();
+    }, wait);
   }
 
   /* ---------------- 站点自带的「媒体信息」面板 ----------------
@@ -4027,7 +4132,22 @@
     // 用户上一轮点开过窄条就继续保持展开（开关管默认值，窄条管这一刻）。
     if (state.srcBarOpen) hiddenSources.forEach(h => applyEntryDisplay(h, true));
     syncSrcBars();
+    if (hiddenSources.some(h => h.el && h.el.isConnected)) collapseRetry.n = 0;   // 收成了，重试计数归零
     return main;
+  }
+
+  // 诊断用：混排块切不动时，说清楚卡在哪一步（分行 / 段头行 / 内层块）
+  function segStats(scope) {
+    let lines = [];
+    try { lines = miLines(scope); } catch (e) { lines = []; }
+    let head = -1;
+    for (let i = 0; i < lines.length; i++) {
+      const s = String(lines[i].text).replace(/\u00a0/g, ' ').trim();
+      if (/^(?:\[?\s*(?:media\s*info|mediainfo)\s*\]?|general|disc\s+info|bdinfo|通用)\b/i.test(s)) { head = i; break; }
+    }
+    let blocks = 0;
+    try { blocks = miBlockInside(scope, (scope.textContent || '').length) ? 1 : 0; } catch (e) { blocks = 0; }
+    return { lines: lines.length, head: head, blocks: blocks };
   }
 
   // 诊断用：现在到底收没收、收的是哪一层（同样看传进来的卡片节点，不看全局 root）
@@ -4056,9 +4176,15 @@
     if (!info) return '未生效（还没有识别到信息）';
     const guess = sourceBlockOf(info.anchor, (info.raw || '').length, { dry: true });
     if (!guess) {
-      return mixedContent(textLines(info.anchor))
-        ? '已保留（混排块里找不到完整的 MediaInfo 段边界，收它会连简介一起藏掉）'
-        : '未找到可收起的原文块（可能整段与简介文字 / 截图混在一起）';
+      if (mixedContent(textLines(info.anchor))) {
+        // 卡在哪一步要能看见：分行数 / 段头行 / 有没有可整块收的内层块。
+        // 只报「找不到边界」的话，下次还是只能猜。
+        const s = segStats(info.anchor);
+        return '已保留（混排块里找不到完整的 MediaInfo 段边界：分行 ' + s.lines +
+          ' / 段头行 ' + (s.head < 0 ? '无' : (s.head + 1)) +
+          ' / 内层块 ' + s.blocks + '，收它会连简介一起藏掉）';
+      }
+      return '未找到可收起的原文块（可能整段与简介文字 / 截图混在一起）';
     }
     if (guess === info.anchor && mixedContent(textLines(info.anchor))) {
       return '本轮渲染会按段落收：只收 General 到结尾那段 MediaInfo，说明文字留在原地';
@@ -4914,9 +5040,10 @@
     root = buildCard();
     const anchor = state.infos[state.index].anchor;
     if (effectiveMode(anchor) === 'inline' && placeCard(root, anchor)) {
-      applySourceReplace();   // 内嵌成功后收起源码原文：一屏只留卡片
+      try { applySourceReplace(); } catch (e) { /* 收起失败不能让整张卡片塌掉：下面还会重试 */ }
       ensureReadable(root, anchor);   // 落位后再校一次对比度：透明卡片最怕「字和底一个色」
       refreshAbout();
+      scheduleCollapseRetry();        // 首屏没收成（原文没写完 / 站点刚重绘）就短暂重试几次
       return;
     }
 
@@ -4929,6 +5056,7 @@
     applyPosition(root);
     document.body.appendChild(root);
     refreshAbout();
+    scheduleCollapseRetry();
   }
 
   /* 同源候选合并
@@ -5043,7 +5171,14 @@
   function scanAndRender(force, recheck) {
     // 省掉「无意义的重扫」：卡片已经在、锚点没变、且距上次完整扫描不到 20 秒。
     // 观察器叫醒我们的场景绝大多数是站点在旁边插节点，MediaInfo 一个字符没动。
-    if (!force && !recheck && state.infos.length && Date.now() - lastFullAt < 20000 && anchorUnchanged()) {
+    if (!force && !recheck && state.infos.length && Date.now() - lastFullAt < 20000 && anchorUnchanged() &&
+        !ourNodesLost()) {
+      // 站点把简介区整块重绘过（我们收起的原文 / 窄条被换掉）时不能走这条捷径，
+      // 否则「原文回来了」这个变化会被当成没变化，一直挂着不收。
+      if (collapsePending() && Date.now() - START_AT < 20000) {
+        try { applySourceReplace(); } catch (e) { /* ignore */ }
+        refreshAbout();
+      }
       perf.skipped++;
       return;
     }
@@ -5185,7 +5320,17 @@
       i.discTitle, i.discLabel, i.playlist, i.bitrate,
       i.video.join(';'), i.audio.join(';'), i.subtitle.length
     ].join('~')).join('|');
-    if (!force && sig === lastSig) { mark('parse'); return finish(stage, t0); }
+    // 站点把简介区整块重绘（图片套壳、灯箱、展开/收起）时，解析出来的字段一个字都没变，
+    // 但锚点已经换成新节点 —— 这时候必须重绘：否则收起的还是那个已经不在文档里的旧原文，
+    // 页面上新的那份照旧露着，用户看到的就是「第一次打开不收起，刷新一次才正常」。
+    const staleAnchor = state.infos.some(i => i.anchor && !i.anchor.isConnected);
+    if (!force && sig === lastSig && !staleAnchor) {
+      if (collapsePending() && Date.now() - START_AT < 20000) {
+        try { applySourceReplace(); } catch (e) { /* ignore */ }
+        refreshAbout();
+      }
+      mark('parse'); return finish(stage, t0);
+    }
     lastSig = sig;
 
     state.infos = infos;
@@ -5221,6 +5366,10 @@
     const obs = new MutationObserver(muts => {
       let relevant = state.infos.length === 0;
       let outside = false;     // 新节点里有没有「落在当前锚点之外」的媒体文本
+      // 我们自己插的东西被站点重绘冲掉了（收起的原文换成新节点 / 卡片被移除）：
+      // 这一定是真变化，不能被下面「文字已经在锚点里」那道闸挡掉
+      const lost = state.infos.length > 0 && ourNodesLost();
+      if (lost || (state.infos.length && collapsePending() && Date.now() - START_AT < 20000)) outside = true;
       for (const m of muts) {
         if (relevant && outside) break;
         for (const n of m.addedNodes) {
@@ -5242,8 +5391,9 @@
       }
       if (!relevant) return;
       clearTimeout(timer);
-      const gap = misses > 2 ? 6000 : 1500;
-      const wait = Math.max(600, lastRun + gap - Date.now());
+      // 我们自己的节点被换掉了：赶紧补一次，不然原文（或状态栏）会明晃晃地露上一两秒
+      const gap = lost ? 300 : (misses > 2 ? 6000 : 1500);
+      const wait = Math.max(lost ? 100 : 600, lastRun + gap - Date.now());
       timer = setTimeout(() => {
         // 排到空闲时段：站点在动的时候（滚动、动画）别跟它抢主线程
         whenIdle(() => {
