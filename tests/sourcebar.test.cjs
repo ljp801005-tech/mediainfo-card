@@ -48,7 +48,9 @@ check('行被收时包一层 tr > td', /node\.tagName === 'TR'[\s\S]{0,600}?td\.
 
 // ⑦ 混排块（说明 + MediaInfo 在同一个引用框里）按段落切
 check('有段落切片函数 miTextSeg', /function miTextSeg\(scope, dry\)/.test(js));
-check('切片前后有别的字才动（整块就是原文时不切）', /const outside = lines\.slice\(0, start\)\.concat\(lines\.slice\(end \+ 1\)\)[\s\S]{0,120}?if \(outside <= 8\) return null;/.test(js));
+check('切片前后有别的字才动（整块就是原文时收整块）', /const outsideBare = outText/.test(js) && js.indexOf('if (outsideBare <= 8) return scope;') > 0 && js.indexOf('if (outside <= 8) return null;') > 0);
+check('「引用」「General」这类标签不算别的字', js.indexOf("replace(/引用|引自|代码|quote/gi, '')") > 0);
+check('窄条行数按屏幕行算（br / 一块一行也要数对）', /text = textLines\(node\) \|\| readText\(node\)/.test(js));
 check('已经切过就沿用，不重新切', /const had = scope\.querySelector && scope\.querySelector\('\[data-mi-seg\]'\);[\s\S]{0,80}?return dry \? scope : had;/.test(js));
 check('文本按行切开（div / br / pre 三种排版）', /function miLines\(scope\)/.test(js) && /createTreeWalker\(scope, NodeFilter\.SHOW_TEXT \| NodeFilter\.SHOW_ELEMENT/.test(js));
 check('textLines 给块级元素补换行', /querySelectorAll\('div,p,li,tr,td,pre,blockquote,section,article,h1,h2,h3,h4,h5,h6,dd,dt,fieldset'\)/.test(js));

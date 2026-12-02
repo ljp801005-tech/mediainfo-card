@@ -2,7 +2,7 @@
 // @name         MediaInfo 媒体信息卡片
 // @name:en      MediaInfo Card for PT Torrent Pages
 // @namespace    workbuddy/mediainfo-card
-// @version      1.12.9
+// @version      1.12.10
 // @description  自动识别页面上的 MediaInfo 与 BDInfo（原盘）贴文（含隐藏/折叠区块），生成结构化媒体信息卡片：文件名/碟名/日期/体积/时长/帧率/参数/分辨率/视频/音频/字幕。支持悬浮拖拽、内嵌页面、复制整理文本、查看原始、多份信息切换、深浅色自适应。已适配 HDChina / HDHome / HHanClub / OurBits / PTer / KeepFRDS / U2 / TLF / TTG / CHDBits / M-Team / FileList / HTPT / BTN 等站点。
 // @description:en  Detects MediaInfo and BDInfo text on the page (including hidden or collapsed blocks) and renders it as a structured card: file name, disc title, date, size, duration, frame rate, encoding settings, resolution, video, audio and subtitles. Supports floating/inline placement, drag to move, copy as clean text, raw view, multiple entries and light/dark themes. Works on HDChina, HDHome, HHanClub, OurBits, PTer, KeepFRDS, U2, TLF, TTG, CHDBits, M-Team, FileList, HTPT, BroadcasTheNet and more.
 // @author       WorkBuddy
@@ -163,7 +163,7 @@
   // 用 manifest 的 version 填同一个字段（manifest 的 version 又是构建时从 @version 抄的），三处不会走偏。
   const VERSION = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version)
     ? GM_info.script.version
-    : '1.12.9';
+    : '1.12.10';
   // 跑在 Chrome 扩展里时 gm-shim 会挂上这个对象（油猴里是 undefined），用来换掉「菜单在哪」和「更新去哪下载」
   const EXT = (typeof window !== 'undefined' && window.__MI_EXT__) || null;
   // 用户在哪点菜单：油猴是脚本菜单，扩展是工具栏图标
@@ -183,6 +183,7 @@
   // 对外只放当前版本这一条（「关于」面板、Greasy Fork 页面同源）：历史不铺开，
   // 免得面板里堆一长串；完整记录在 docs/CHANGELOG.md 与 GitHub Releases
   const RELEASE_NOTES = [
+    { v: '1.12.10', d: '一个引用框里连排好几份 MediaInfo、外面只多出「引用」两个字时，以前判成「找不到段边界」整段保留（诊断写着「尾部倒推 330 行」）；现在这类「整块就是原文」的直接整块收起。窄条的行数也按屏幕行算了，不再出现「2 行 · 3234 字」' },
     { v: '1.12.9', d: '原文那一段里夹着剧照 / 树形图（img / svg）时，以前整段都收不起来（诊断还写着「会按段落收」，页面上原文一行没动）；现在先试着把范围收回来，图在末尾就只收它前面那段，图夹在中间就整段收、把图挪到窄条后面，图片一张都不藏' },
     { v: '1.12.8', d: 'BDInfo 长格式（VIDEO / AUDIO / SUBTITLES 那种人眼对齐的表格）以前只收到 PLAYLIST REPORT 就停下，表格全留在外面；现在整段一起收。另外，简介行里还挂着剧照时不再把整行收掉（以前会把剧照一起藏了）' },
     { v: '1.12.7', d: '没有 DISC INFO 段头的原盘公告（直接从 Disc Label / Disc Size / Playlist 起头，hdwing 常见）现在也能自动收起原文了：认不出段头时改按「键值尾巴」找原文那一段，简介照旧留在原地' },
@@ -3711,9 +3712,18 @@
     const body = lines.slice(start, end + 1).map(l => l.text).join('\n');
     if (body.replace(/\s+/g, '').length < 80) return null;
     if (miFieldScore(body) < 3) return null;
-    // 前后都没压着别的字：整块差不多就是这段原文，交给上层整块收，不必切
-    const outside = lines.slice(0, start).concat(lines.slice(end + 1))
-      .map(l => l.text).join('').replace(/\s+/g, '').length;
+    // 前后都没压着别的字：整块差不多就是这段原文，交给上层整块收，不必切。
+    // 但「引用」「General」这类标签不能算「别的字」：站点常常把 legend 和段头挤在同一行，
+    // 剥掉之后一个多余的字符都没有 —— 这种就是整块原文，必须让上层整块收。
+    // 原来一律 return null，上层（混排分支）把它当成「找不到边界」直接放弃，
+    // 一个框里连排 5 份 MediaInfo 的帖子就一行都收不起来（hdwing 843585）。
+    const outText = lines.slice(0, start).concat(lines.slice(end + 1)).map(l => l.text).join('');
+    const outside = outText.replace(/\s+/g, '').length;
+    const outsideBare = outText
+      .replace(/引用|引自|代码|quote/gi, '')
+      .replace(/\[\s*media\s*info\s*\]|media\s*info|general|disc\s*info|bdinfo|quick\s*summary/gi, '')
+      .replace(/\s+/g, '').length;
+    if (outsideBare <= 8) return scope;             // 整块就是原文：收整块，别再往里切
     if (outside <= 8) return null;
     // 范围里夹着截图 / 视频时不能一刀切下去（会把图一起藏了），但也不该整段放弃：
     // 先试着把尾巴收回来 —— 图片多半就在原文末尾（剧照），收回来的那截照常收，图一动不动。
@@ -3869,7 +3879,9 @@
    */
   function srcSummary(node, kind) {
     let text = '';
-    try { text = readText(node) || node.textContent || ''; } catch (e) { text = ''; }
+    // 行数要按「屏幕上的行」算：<br> / 一块一行排版的引用框，textContent 里一个换行都没有，
+    // 直接用它会数成 2 行（hdwing 843585 的窄条就写着「2 行 · 3234 字」）
+    try { text = textLines(node) || readText(node) || node.textContent || ''; } catch (e) { text = ''; }
     const lines = String(text).split('\n').filter(s => s.trim()).length;
     const chars = String(text).replace(/\s+/g, '').length;
     const name = kind === 'panel' ? '媒体信息面板'
@@ -4343,7 +4355,7 @@
       return '未找到可收起的原文块（可能整段与简介文字 / 截图混在一起）';
     }
     if (guess === info.anchor && mixedContent(textLines(info.anchor))) {
-      return '本轮渲染会按段落收：只收 General 到结尾那段 MediaInfo，说明文字留在原地';
+      return '本轮渲染会收起原文：整块都是原文就整块收，混着说明时只收 MediaInfo 那段';
     }
     return '本轮渲染后收起 ' + shortSel(guess) + '（原文与卡片同层时会被合并）';
   }

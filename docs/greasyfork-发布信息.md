@@ -132,18 +132,17 @@ MIT，可自由修改与再分发。
 
 | 项 | 值 |
 | --- | --- |
-| 版本 | 1.12.6 |
+| 版本 | 1.12.10 |
 | 脚本 ID | 605024 |
 | 线上地址 | https://greasyfork.org/zh-CN/scripts/605024 |
 | 新增版本入口 | 脚本页顶部标签「**代码**」（即 `/scripts/605024/versions/new`，不在「管理」页）→ 粘贴 `dist/mediainfo-card.gf.user.js` → 填更新说明 → 发布。若已配置源码同步，代码与附加信息均由 GitHub 自动同步，无需手动操作 |
 | 提交后校验 | 从 `https://update.greasyfork.org/scripts/605024/mediainfo-card.user.js` 重新下载 → `node --check` → 与本地 `diff`（只应差自动注入的 `@updateURL` / `@downloadURL`） |
-| 效果图 | 仓库 `screenshots/` 下 `13-theme-auto-split.png`（主题判定修复前后）、`14-filelist-image-bg.png`（背景图底色）、`15-multicol-panel.png`（多栏面板重排前后）、`16-about-version-note.png`（关于面板只留一条版本说明）、`17-subtitles-merged.png`（面板缺字幕栏时合成一份后的效果） 、`18-native-panel-hidden.png`（站点自带面板收起后只剩卡片一行） 、`19-prose-kept.png`（历史：1.12.5 之前简介与原文同块时只能整块保留；现在改为只收原文那段，见 24）、`20-update-dot.png`（有新版本时版本号旁的提醒红点）、`22-srcbar-collapsed.png`（收起原文后原地留的窄条）、`23-srcbar-opened.png`（点开窄条后的样子）、`24-srcbar-seg-collapsed.png`（说明与原文同框时只收原文那段）、`25-srcbar-seg-opened.png`（把切出来的那段展开）、`26-srcbar-nodiscinfo.png`（没有 `DISC INFO` 段头的原盘公告：只收 `Disc Label` 那段）、`27-srcbar-bd-table.png`（长格式表格一次收全，剧照留在原地）、`28-srcbar-with-media.png`（原文中间夹着剧照：整段收，图挪到窄条下面） |
+| 效果图 | 仓库 `screenshots/` 下 `13-theme-auto-split.png`（主题判定修复前后）、`14-filelist-image-bg.png`（背景图底色）、`15-multicol-panel.png`（多栏面板重排前后）、`16-about-version-note.png`（关于面板只留一条版本说明）、`17-subtitles-merged.png`（面板缺字幕栏时合成一份后的效果） 、`18-native-panel-hidden.png`（站点自带面板收起后只剩卡片一行） 、`19-prose-kept.png`（历史：1.12.5 之前简介与原文同块时只能整块保留；现在改为只收原文那段，见 24）、`20-update-dot.png`（有新版本时版本号旁的提醒红点）、`22-srcbar-collapsed.png`（收起原文后原地留的窄条）、`23-srcbar-opened.png`（点开窄条后的样子）、`24-srcbar-seg-collapsed.png`（说明与原文同框时只收原文那段）、`25-srcbar-seg-opened.png`（把切出来的那段展开）、`26-srcbar-nodiscinfo.png`（没有 `DISC INFO` 段头的原盘公告：只收 `Disc Label` 那段）、`27-srcbar-bd-table.png`（长格式表格一次收全，剧照留在原地）、`28-srcbar-with-media.png`（原文中间夹着剧照：整段收，图挪到窄条下面）、`29-srcbar-multi.png`（一个引用框里连排 5 份：整块收成一条窄条） |
 
-## 本次（1.12.9）改动摘要
+## 本次（1.12.10）改动摘要
 
-1. 修「原文夹着图就整段收不起来」（`id=843582`：诊断写着「本轮渲染会按段落收」，页面上原文一行没动）：切段范围里只要有一张剧照 / 树形图（`img` / `svg`），`probe` 一命中就整段放弃；而预览那条路（`dry`）不做这个检查，于是诊断「会收」、实际没切
-2. 改成先探再收：图在末尾（剧照最常见的位置）就把范围收到图之前，只收前面那段，图片原地不动；图夹在中间（后面还有原文）就整段收，收完把「独处一块」的图片挪到窄条后面
-3. 行内小图标（旁边还有字）不挪，跟着原文一起收，免得散在窄条下面
-4. 修挪图的宿主：原先写成 `n.parentNode.insertBefore(n, box.nextSibling)`，`nextSibling` 不是 `seg` 的子节点，`insertBefore` 抛 `NotFoundError` 被吞掉，图留在被隐藏的 `seg` 里，页面上只剩一片空白
-5. 混排块（说明 / ◎ 影片信息 + 原文）照旧只收原文那段
-6. 回归：`node --check`、parse 64 / sites 87 / version 16 / extension 49 / sourcebar 48 全过；夹具新增「中间夹图」「末尾有剧照」两种排版，都能整段收、图完整留在窄条下面，点「展开」原文与图都回来
+1. 修「一个引用框里连排 5 份 MediaInfo 收不起来」（`id=843585`：诊断「分行 331 / 段头行 59（尾部倒推 330 行） / 内层块 0」）：框外只多出 legend 的「引用」两个字，`outside` = 2 ≤ 8，代码 `return null` 本意是「整块就是原文、交给上层整块收」，但上层把 `null` 当成「切不出来」直接放弃
+2. 新增 `outsideBare`：把「引用 / 引自 / 代码 / quote / General / MediaInfo / DISC INFO」这类标签从段外文字里剥掉再数，剥完 ≤ 8 就返回 scope，让上层整块收起；说明文字真有一大段时照旧保留
+3. `srcSummary()` 改用 `textLines()` 统计行数，`<br>` 排版的引用框不再显示成「2 行 · 3234 字」
+4. 诊断文案改成「整块都是原文就整块收，混着说明时只收 MediaInfo 那段」，不再一律说「按段落收」
+5. 回归：`node --check`、parse 64 / sites 87 / version 16 / extension 49 / sourcebar 50 全过；夹具新增「引用框内 5 份连排（`<br>` 排版、内层块 0）」，修复前一行不收、修复后窄条「161 行 · 3234 字」，点「展开」5 份全部回来

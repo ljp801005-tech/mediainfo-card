@@ -4,6 +4,28 @@
 
 发布地址：<https://github.com/ljp801005-tech/mediainfo-card/releases>
 
+## v1.12.10
+
+`id=843585`：诊断写着「已保留（混排块里找不到完整的 MediaInfo 段边界：分行 331 / 段头行 59（尾部倒推 330 行） / 内层块 0）」，页面上 5 份 MediaInfo 连排原样露着。
+
+根因在**「整块就是原文」和「找不到边界」被当成了同一件事**：
+
+- 一个引用框里连排 5 份 MediaInfo，框外只多出 legend 的「引用」两个字；
+- `miTextSeg()` 找到段头后一路扫到块尾，`outside`（段外字数）= 「引用」2 个字；
+- 代码在 `if (outside <= 8) return null;` 这一步 `return null`，本意是「整块差不多就是这段原文，交给上层整块收」；
+- 但上层（`sourceBlockOf` 的混排分支）把 `null` 当成「切不出来」，于是直接放弃 —— 原文一行没动。
+
+改动：
+
+- **整块原文直接收整块**：新增 `outsideBare`，把「引用 / 引自 / 代码 / quote / General / MediaInfo / DISC INFO」这类标签从段外文字里剥掉再数；剥完 ≤ 8 就返回 scope，让上层整块收起
+- 说明文字真有一大段时（`outside > 8` 且剥完仍 > 8）照旧 `return null`，宁可保留
+- **窄条行数按屏幕行算**：`srcSummary()` 改用 `textLines()` 统计，`<br>` 排版的引用框不再显示成「2 行 · 3234 字」
+- 诊断文案改成「整块都是原文就整块收，混着说明时只收 MediaInfo 那段」，不再一律说「按段落收」
+
+回归：`node --check`、parse 64 / sites 87 / version 16 / extension 49 / sourcebar 50 全过；
+夹具新增「引用框内 5 份 MediaInfo 连排（`<br>` 排版、内层块 0）」，修复前一行不收，修复后整块收起、
+窄条「161 行 · 3234 字」，点「展开」5 份原文全部回来。
+
 ## v1.12.9
 
 `id=843582`：诊断写着「本轮渲染会按段落收：只收 General 到结尾那段 MediaInfo」，页面上原文却一行没动。
