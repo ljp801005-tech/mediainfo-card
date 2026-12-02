@@ -82,5 +82,10 @@ check('兜底段落不能把整块当原文切走', /if \(a === 0 && b === lines
 check('BDInfo 紧凑字段也算原文（Disc Label / Playlist / Video）', /function miFieldScore\(text\)/.test(js) && js.indexOf('miFieldScore(body) < 3') > 0);
 check('诊断报出「尾部倒推」行数', js.indexOf("'（尾部倒推 '") > 0);
 
+// ⑩ BDInfo 长格式的表格（列名 / 分隔线 / 数据行）不能把原文截成两半（hdwing 843564）
+check('表格分隔线与列名行算段内', js.indexOf('// 表格分隔线') > 0 && js.indexOf('// 列名行 / 数据行') > 0);
+check('表格行也要避开简介正文', /if \(hasProse\(s\)\) return false;\s+\/\/ 简介正文别当表格吃进来/.test(js));
+check('内容格还画着剧照就不收整行', /let media = false;/.test(js) && /if \(paint\.media \|\| paint\.actionable\) return false;/.test(js));
+
 console.log(fail ? '\n失败 ' + fail + ' 项' : '\n全部通过（' + pass + ' 条）');
 process.exit(fail ? 1 : 0);

@@ -137,13 +137,12 @@ MIT，可自由修改与再分发。
 | 线上地址 | https://greasyfork.org/zh-CN/scripts/605024 |
 | 新增版本入口 | 脚本页顶部标签「**代码**」（即 `/scripts/605024/versions/new`，不在「管理」页）→ 粘贴 `dist/mediainfo-card.gf.user.js` → 填更新说明 → 发布。若已配置源码同步，代码与附加信息均由 GitHub 自动同步，无需手动操作 |
 | 提交后校验 | 从 `https://update.greasyfork.org/scripts/605024/mediainfo-card.user.js` 重新下载 → `node --check` → 与本地 `diff`（只应差自动注入的 `@updateURL` / `@downloadURL`） |
-| 效果图 | 仓库 `screenshots/` 下 `13-theme-auto-split.png`（主题判定修复前后）、`14-filelist-image-bg.png`（背景图底色）、`15-multicol-panel.png`（多栏面板重排前后）、`16-about-version-note.png`（关于面板只留一条版本说明）、`17-subtitles-merged.png`（面板缺字幕栏时合成一份后的效果） 、`18-native-panel-hidden.png`（站点自带面板收起后只剩卡片一行） 、`19-prose-kept.png`（历史：1.12.5 之前简介与原文同块时只能整块保留；现在改为只收原文那段，见 24）、`20-update-dot.png`（有新版本时版本号旁的提醒红点）、`22-srcbar-collapsed.png`（收起原文后原地留的窄条）、`23-srcbar-opened.png`（点开窄条后的样子）、`24-srcbar-seg-collapsed.png`（说明与原文同框时只收原文那段）、`25-srcbar-seg-opened.png`（把切出来的那段展开） |
+| 效果图 | 仓库 `screenshots/` 下 `13-theme-auto-split.png`（主题判定修复前后）、`14-filelist-image-bg.png`（背景图底色）、`15-multicol-panel.png`（多栏面板重排前后）、`16-about-version-note.png`（关于面板只留一条版本说明）、`17-subtitles-merged.png`（面板缺字幕栏时合成一份后的效果） 、`18-native-panel-hidden.png`（站点自带面板收起后只剩卡片一行） 、`19-prose-kept.png`（历史：1.12.5 之前简介与原文同块时只能整块保留；现在改为只收原文那段，见 24）、`20-update-dot.png`（有新版本时版本号旁的提醒红点）、`22-srcbar-collapsed.png`（收起原文后原地留的窄条）、`23-srcbar-opened.png`（点开窄条后的样子）、`24-srcbar-seg-collapsed.png`（说明与原文同框时只收原文那段）、`25-srcbar-seg-opened.png`（把切出来的那段展开）、`26-srcbar-nodiscinfo.png`（没有 `DISC INFO` 段头的原盘公告：只收 `Disc Label` 那段）、`27-srcbar-bd-table.png`（长格式表格一次收全，剧照留在原地） |
 
-## 本次（1.12.7）改动摘要
+## 本次（1.12.8）改动摘要
 
-1. 修「没有 `DISC INFO` 段头的原盘公告收不起来」（`id=841851`，诊断 `分行 55 / 段头行 无`）：这类公告直接从 `Disc Label:` / `Disc Size:` / `Playlist:` 起头，段落切片只认 `General` / `DISC INFO` / `[MediaInfo]`，一个都不中 → 判定「找不到段边界」→ 原文整段保留
-2. 段头多认几类原盘字段：`Disc Label/Title/Size`、`Playlist`、`Quick Summary`、`Total Bitrate`；前面压着「引用」两个字也认，起点落在 `Disc Label` 上，标签留在原地
-3. 段头彻底缺席时改按「键值尾巴」找原文段（`autoSegSpan()`）：连续「像原文」的行里挑键值占比 ≥ 60%、≥ 6 行、且有 4 个原盘招牌字段的那一段；优先块尾那段，末尾还有别的话就取最长的一段；整块都是原文时不动
-4. `miFieldScore()` 把 `Disc Label/Title/Size`、`Playlist`、`Video:/Audio:/Subtitle:` 也算进字段数 —— 以前这类紧凑 BDInfo 只认出 2 个字段，被「至少 3 个字段」那条门槛否掉
-5. 诊断补上「（尾部倒推 N 行）」，下次再切不动能直接看出走哪条路失败
-6. 回归：`node --check`、parse 64 条、sites 87 条、version 16 条、extension 49 条、sourcebar 44 条全过；headless 夹具新增三种「无段头原盘」排版（同一 div / 引用框里 / 段头压「引用」），都只收原文段、简介留在原地
+1. 修「收起一半」（`id=843564`：窄条「已收起 · 12 行 · 262 字」，下面 `VIDEO:` 起的表格照旧露着）：段尾判定按行看，`VIDEO:` 段标题之后是「列名行 + 分隔线」，两行都没有冒号，正好撞上「连续两行不像就收手」
+2. `looks()` 认得 BDInfo 的对齐表格：分隔线（`- = _ —`）、列名行、数据行（列间两空格 / 制表符）都算原文；`hasProse()` 命中或超过 200 字的行不算，简介段落不会被吃进原文
+3. `rowOnlyLabel()` 先看 `contentPainted()` 的 `media`：内容格里还画着 `img/picture/video/canvas/iframe` 就不收整行 —— 以前只看文字长度，原文收完后整行只剩「简　介」，剧照会被一起藏掉
+4. 混排块（说明 / ◎ 影片信息 + 表格原文）照旧只收原文那一段，表格后面的「转载请注明」这类尾巴留在原地
+5. 回归：`node --check`、parse 64 / sites 87 / version 16 / extension 49 / sourcebar 47 全过；headless 夹具按 843564 的真实文本重建（DISC INFO + PLAYLIST REPORT + VIDEO/AUDIO/SUBTITLES 三段表格），修复前 12 行、修复后整段 30 行，点「展开」原文与剧照都回来

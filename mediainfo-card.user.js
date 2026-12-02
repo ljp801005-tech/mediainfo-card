@@ -2,7 +2,7 @@
 // @name         MediaInfo 媒体信息卡片
 // @name:en      MediaInfo Card for PT Torrent Pages
 // @namespace    workbuddy/mediainfo-card
-// @version      1.12.7
+// @version      1.12.8
 // @description  自动识别页面上的 MediaInfo 与 BDInfo（原盘）贴文（含隐藏/折叠区块），生成结构化媒体信息卡片：文件名/碟名/日期/体积/时长/帧率/参数/分辨率/视频/音频/字幕。支持悬浮拖拽、内嵌页面、复制整理文本、查看原始、多份信息切换、深浅色自适应。已适配 HDChina / HDHome / HHanClub / OurBits / PTer / KeepFRDS / U2 / TLF / TTG / CHDBits / M-Team / FileList / HTPT / BTN 等站点。
 // @description:en  Detects MediaInfo and BDInfo text on the page (including hidden or collapsed blocks) and renders it as a structured card: file name, disc title, date, size, duration, frame rate, encoding settings, resolution, video, audio and subtitles. Supports floating/inline placement, drag to move, copy as clean text, raw view, multiple entries and light/dark themes. Works on HDChina, HDHome, HHanClub, OurBits, PTer, KeepFRDS, U2, TLF, TTG, CHDBits, M-Team, FileList, HTPT, BroadcasTheNet and more.
 // @author       WorkBuddy
@@ -163,7 +163,7 @@
   // 用 manifest 的 version 填同一个字段（manifest 的 version 又是构建时从 @version 抄的），三处不会走偏。
   const VERSION = (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version)
     ? GM_info.script.version
-    : '1.12.7';
+    : '1.12.8';
   // 跑在 Chrome 扩展里时 gm-shim 会挂上这个对象（油猴里是 undefined），用来换掉「菜单在哪」和「更新去哪下载」
   const EXT = (typeof window !== 'undefined' && window.__MI_EXT__) || null;
   // 用户在哪点菜单：油猴是脚本菜单，扩展是工具栏图标
@@ -183,6 +183,7 @@
   // 对外只放当前版本这一条（「关于」面板、Greasy Fork 页面同源）：历史不铺开，
   // 免得面板里堆一长串；完整记录在 docs/CHANGELOG.md 与 GitHub Releases
   const RELEASE_NOTES = [
+    { v: '1.12.8', d: 'BDInfo 长格式（VIDEO / AUDIO / SUBTITLES 那种人眼对齐的表格）以前只收到 PLAYLIST REPORT 就停下，表格全留在外面；现在整段一起收。另外，简介行里还挂着剧照时不再把整行收掉（以前会把剧照一起藏了）' },
     { v: '1.12.7', d: '没有 DISC INFO 段头的原盘公告（直接从 Disc Label / Disc Size / Playlist 起头，hdwing 常见）现在也能自动收起原文了：认不出段头时改按「键值尾巴」找原文那一段，简介照旧留在原地' },
     { v: '1.12.6', d: '第一次打开页面就收起原文了：以前要刷新一次才收（站点把简介区重绘过，我们收的那份被换成了新节点，而「文字没变」的指纹把这当成没变化）；现在锚点被换掉会重新落位再收，首屏没赶上也只补收起、不重建卡片' },
     { v: '1.12.5', d: '说明文字和 MediaInfo 混在同一个引用框里（hdwing 的「引用」框就是这样）时，也能收起原文了：只收 General 到结尾那一段，上面的说明留在原地，收起来的位置照旧留一条窄条' },
@@ -3687,6 +3688,14 @@
       if (SEG_HEAD_RE.test(s)) return true;
       if (SEG_BD_RE.test(s)) return true;
       if (SEG_KV_RE.test(s)) return true;
+      // BDInfo 长格式是「人眼对齐的表格」：段标题下面先一行列名（Codec　Bitrate　Description），
+      // 再一行分隔线（-----　-------　-----------），之后才是数据行 —— 这三类都没有冒号。
+      // 原来「连续两行不像就收手」正好卡在 VIDEO: 的列名 + 分隔线上，
+      // 结果只收了 DISC INFO + PLAYLIST REPORT，表格全留在外面（hdwing 843564「收起一半」）。
+      if (hasProse(s)) return false;                // 简介正文别当表格吃进来
+      if (s.length > 200) return false;
+      if (/^[-=_\u2014\s]{3,}$/.test(s)) return true;                  // 表格分隔线
+      if (/^\S.*?(?:\s{2,}|\t)\S/.test(s)) return true;               // 列名行 / 数据行
       return false;
     };
     let miss = 0;
@@ -4150,6 +4159,7 @@
     const list = cells.length > 1 ? cells.slice(1) : cells;
     let h = 0;
     let actionable = false;
+    let media = false;
     for (let i = 0; i < list.length; i++) {
       const cell = list[i];
       const kids = cell.childNodes || [];
@@ -4163,6 +4173,10 @@
         if (cs.display === 'none' || cs.visibility === 'hidden') continue;
         const b = c.getBoundingClientRect ? c.getBoundingClientRect() : { width: 0, height: 0 };
         h += Math.max(0, b.height);
+        // 剧照 / 视频这类「没有文字但占地儿」的内容：收掉整行等于把它们一起删了
+        if (!media && b.height > 1 && b.width > 1 &&
+            (/^(IMG|PICTURE|VIDEO|CANVAS|IFRAME)$/.test(c.tagName) ||
+             !!(c.querySelector && c.querySelector('img,picture,video,canvas,iframe')))) media = true;
         if (!actionable && b.height > 1 && b.width > 1) {
           // 里面有能点的（展开 / 收起 / 剧照），收掉整行就再也点不到了 —— 宁可留着
           if (/^(A|BUTTON|SUMMARY|DETAILS|INPUT|SELECT|TEXTAREA)$/.test(c.tagName)) actionable = true;
@@ -4170,16 +4184,20 @@
         }
       }
     }
-    return { h: h, actionable: actionable };
+    return { h: h, actionable: actionable, media: media };
   }
 
   // 这一行收完原文后是不是「只剩一个标签格」，可以整行收掉
   function rowOnlyLabel(row) {
     if (!row) return false;
+    const paint = contentPainted(row);
+    // 内容格还画着剧照 / 还能点（展开、灯箱、图片链接）就不收整行：
+    // 原文收掉后整行只剩「简　介」两个字，但下面还挂着一堆剧照，
+    // 按「只剩标签」收掉等于把剧照一起删了（hdwing 843564 就是这样）
+    if (paint.media || paint.actionable) return false;
     const rest = visibleText(row).replace(/[\s\u3000:：|｜]+/g, '');
     if (rest.length <= 8) return true;
-    const paint = contentPainted(row);
-    return paint.h <= 4 && !paint.actionable;
+    return paint.h <= 4;
   }
 
   function applySourceReplace() {
